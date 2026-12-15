@@ -1,0 +1,212 @@
+/* Mod-Chat · Green_Cap_Guy – Neon #39FF14 auf Carbon, Barlow / Barlow Condensed (lokal in fonts/) */
+@font-face{font-family:"Barlow Condensed";font-weight:800;font-display:swap;src:url("fonts/BarlowCondensed-ExtraBold.ttf") format("truetype");}
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url("fonts/BarlowCondensed-SemiBold.ttf") format("truetype");}
+@font-face{font-family:"Barlow";font-weight:500;font-display:swap;src:url("fonts/Barlow-Medium.ttf") format("truetype");}
+@font-face{font-family:"Barlow";font-weight:600;font-display:swap;src:url("fonts/Barlow-SemiBold.ttf") format("truetype");}
+@font-face{font-family:"Barlow";font-weight:700;font-display:swap;src:url("fonts/Barlow-Bold.ttf") format("truetype");}
+:root{--neon:#39FF14;--neon-d:#06220a;--carbon:#0b100c;--carbon2:#121a14;--carbon3:#18221a;--linie:rgba(255,255,255,.09);--text:#eef3ee;--leise:rgba(238,243,238,.55);--rot:#ff4d42;--amber:#FFB020;--blau:#4dd0ff;--fs:17px}
+body.gr-s{--fs:15px}body.gr-l{--fs:20px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{display:flex;flex-direction:column;color:var(--text);font:500 var(--fs)/1.4 "Barlow",system-ui,sans-serif;
+  background:radial-gradient(700px 320px at 100% 0,rgba(57,255,20,.09),transparent 70%),
+  repeating-linear-gradient(45deg,rgba(255,255,255,.012) 0 2px,transparent 2px 6px),var(--carbon);overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--neon);outline-offset:2px}
+svg{width:1em;height:1em;fill:currentColor;flex:none}
+[hidden]{display:none!important}
+
+/* ---------- Kopf ---------- */
+.kopf{flex:none;background:linear-gradient(180deg,#131c15,#0d130e);border-bottom:1px solid var(--linie);padding:10px 14px 0;padding-top:max(10px,env(safe-area-inset-top));position:relative;z-index:5}
+.z1{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;object-fit:contain;filter:drop-shadow(0 0 10px rgba(57,255,20,.35))}
+.titelblock{min-width:0;flex:1}
+h1{font:800 26px/1 "Barlow Condensed";letter-spacing:.14em;text-transform:uppercase;color:#fff}
+h1::after{content:"";display:inline-block;width:8px;height:8px;margin-left:8px;border-radius:2px;background:var(--neon);box-shadow:0 0 10px var(--neon);vertical-align:middle}
+.kanalzeile{display:flex;align-items:center;gap:6px;margin-top:5px;font:600 15px/1 "Barlow Condensed";letter-spacing:.08em;text-transform:uppercase;color:var(--leise);white-space:nowrap;overflow:hidden}
+#kanalName{color:#fff}
+.trenn{opacity:.5}
+.punkt{width:8px;height:8px;border-radius:50%;background:#6b6b6b;flex:none}
+.punkt.an{background:var(--neon);box-shadow:0 0 8px var(--neon)}.punkt.warte{background:var(--amber);animation:blink 1.1s infinite}.punkt.aus{background:var(--rot)}
+.punkt.demo{background:var(--blau);box-shadow:0 0 8px var(--blau)}
+@keyframes blink{50%{opacity:.3}}
+.konto{flex:none;display:flex;align-items:center}
+.btn-twitch{display:flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:11px;background:var(--neon);color:var(--neon-d);font:800 18px/1 "Barlow Condensed";letter-spacing:.08em;text-transform:uppercase;box-shadow:0 0 18px rgba(57,255,20,.3)}
+.btn-twitch:hover{background:#6dff4f}
+.btn-twitch svg{font-size:20px}
+.btn-twitch .kurz{display:none}
+.angemeldet{display:flex;align-items:center;gap:10px}
+.wer{display:flex;align-items:center;gap:7px;font:800 18px/1 "Barlow Condensed";letter-spacing:.04em;max-width:200px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wer i{width:9px;height:9px;border-radius:50%;background:var(--neon);box-shadow:0 0 8px var(--neon);flex:none}
+.wer i.nein{background:var(--rot);box-shadow:none}.wer i.unklar{background:var(--amber);box-shadow:none}
+.btn-klein{height:32px;padding:0 12px;border-radius:9px;border:1.5px solid var(--linie);font:800 15px/1 "Barlow Condensed";letter-spacing:.1em;text-transform:uppercase;color:var(--leise)}
+.btn-klein:hover{border-color:var(--rot);color:#fff}
+
+.z2{display:flex;align-items:center;gap:10px;padding:10px 0;flex-wrap:wrap}
+.chip{height:32px;padding:0 12px;border-radius:999px;border:1.5px solid rgba(255,77,66,.55);background:rgba(255,77,66,.1);font:800 15px/1 "Barlow Condensed";letter-spacing:.12em;text-transform:uppercase;color:#ffc9c4;display:flex;align-items:center;gap:6px}
+.chip b{color:#fff;font-size:17px;letter-spacing:.02em}
+.chip:hover{background:rgba(255,77,66,.22)}
+.btn-icon{margin-left:auto;height:32px;padding:0 12px;border-radius:9px;border:1.5px solid rgba(57,255,20,.45);background:rgba(57,255,20,.08);display:flex;align-items:center;gap:6px;font:800 15px/1 "Barlow Condensed";letter-spacing:.12em;text-transform:uppercase}
+.btn-icon[aria-expanded="true"],.btn-icon:hover{background:var(--neon);color:var(--neon-d)}
+
+/* Schalter */
+.schalter{display:flex;align-items:center;gap:9px;cursor:pointer;user-select:none;font:600 16px/1.15 "Barlow Condensed";letter-spacing:.06em;text-transform:uppercase}
+.schalter input{position:absolute;opacity:0;width:1px;height:1px}
+.schalter .bahn{width:38px;height:22px;border-radius:999px;background:#2a332c;position:relative;flex:none;transition:background .15s}
+.schalter .bahn::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#cfd8cf;transition:transform .15s}
+.schalter input:checked+.bahn{background:var(--neon)}
+.schalter input:checked+.bahn::after{transform:translateX(16px);background:var(--neon-d)}
+.schalter input:focus-visible+.bahn{outline:2px solid var(--neon);outline-offset:2px}
+.schalter em{font-style:normal;color:var(--leise);text-transform:none;letter-spacing:.02em}
+
+.panel{display:grid;grid-template-columns:1fr 1fr;gap:14px 26px;padding:12px 2px 14px;border-top:1px solid var(--linie)}
+.pgruppe{display:flex;flex-direction:column;gap:10px}
+.ptitel{font:800 14px/1 "Barlow Condensed";letter-spacing:.18em;text-transform:uppercase;color:var(--neon)}
+.segment{display:flex;border:1.5px solid rgba(57,255,20,.4);border-radius:10px;overflow:hidden;width:max-content}
+.segment button{height:32px;padding:0 14px;font:800 15px/1 "Barlow Condensed";letter-spacing:.08em;text-transform:uppercase;color:var(--leise)}
+.segment button+button{border-left:1.5px solid rgba(57,255,20,.25)}
+.segment button.an{background:var(--neon);color:var(--neon-d)}
+
+.hinweis{margin:0 -14px;padding:8px 14px;font:600 15px/1.3 "Barlow";color:#ffe2a8;background:rgba(255,176,32,.1);border-top:1px solid rgba(255,176,32,.3)}
+.hinweis:empty{display:none}
+.hinweis.demo{color:#c9f1ff;background:rgba(77,208,255,.1);border-top-color:rgba(77,208,255,.3)}
+.hinweis b{color:#fff}
+
+/* ---------- Chatliste ---------- */
+#liste{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:3px;padding:10px 10px 14px;padding-bottom:max(14px,env(safe-area-inset-bottom));scrollbar-width:thin;scrollbar-color:rgba(57,255,20,.45) transparent;overscroll-behavior:contain}
+#liste>:first-child{margin-top:auto}
+.m{position:relative;border-radius:10px;padding:6px 10px 7px 12px;border-left:3px solid transparent;transition:background .15s}
+.m:hover{background:rgba(255,255,255,.035)}
+.kz{display:flex;align-items:center;gap:6px;min-height:28px}
+.zeit{font:600 .82em/1 "Barlow Condensed";letter-spacing:.04em;color:rgba(238,243,238,.38);font-variant-numeric:tabular-nums}
+body.ohne-zeit .zeit{display:none}
+.badges{display:flex;gap:3px}
+.bd{font:800 .7em/1 "Barlow Condensed";letter-spacing:.08em;padding:3px 5px 2px;border-radius:4px;text-transform:uppercase}
+.bd-b{background:#e91916;color:#fff}.bd-m{background:#00ad03;color:#fff}.bd-v{background:#e005b9;color:#fff}.bd-s{background:#8a5cf6;color:#fff}.bd-n{background:var(--blau);color:#032632}
+.name{font:800 1.12em/1 "Barlow Condensed";letter-spacing:.02em;padding:2px 0;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.name:hover{text-decoration:underline}
+.tag{min-width:0;overflow:hidden;text-overflow:ellipsis;flex-shrink:1;font:800 .72em/1 "Barlow Condensed";letter-spacing:.14em;text-transform:uppercase;padding:3px 7px 2px;border-radius:5px;white-space:nowrap}
+.tag .kurz{display:none}
+.t{overflow-wrap:anywhere;color:rgba(238,243,238,.95);padding-right:2px}
+.t img{height:1.6em;vertical-align:middle;margin:-.25em 1px 0}
+.m.aktion .t{font-style:italic}
+
+/* Mod-Knöpfe */
+.akt{margin-left:auto;display:flex;gap:4px;opacity:0;transition:opacity .12s}
+.m:hover .akt,.m:focus-within .akt,body.knoepfe-immer .akt{opacity:1}
+@media (hover:none){.akt{opacity:1}}
+.ak{width:32px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:16px;color:var(--leise);background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.ak:hover{color:#fff}
+.ak.del:hover{background:rgba(255,255,255,.16)}
+.ak.to:hover{background:var(--amber);color:#2a1a00}
+.ak.ban:hover{background:var(--rot);color:#fff}
+.ak:disabled{opacity:.35;cursor:not-allowed}
+body:not(.darf) .ak{opacity:.32;filter:grayscale(1)}
+body:not(.darf) .ak:hover{background:rgba(255,255,255,.05);color:var(--leise)}
+.m.geschuetzt .akt{display:none}
+
+/* Zustände */
+.m.erw{background:linear-gradient(90deg,rgba(255,176,32,.2),rgba(255,176,32,.05));border-left-color:var(--amber)}
+.m.erw .tag-erw{display:inline-block}
+.tag-erw{display:none;background:var(--amber);color:#2a1a00}
+.m.erste{border-left-color:var(--blau)}
+.tag-erste{background:rgba(77,208,255,.2);color:#bdefff}
+.m.markiert{box-shadow:inset 0 0 0 2px var(--neon)}
+.m.gefiltert{display:none}
+body.zeige-gefiltert .m.gefiltert{display:block;opacity:.5;border-left-color:rgba(255,77,66,.7);background:repeating-linear-gradient(135deg,rgba(255,77,66,.05) 0 8px,transparent 8px 16px)}
+.tag-filter{display:none;background:rgba(255,77,66,.85);color:#fff}
+.m.gefiltert .tag-filter{display:inline-block}
+.m.weg .t{text-decoration:line-through;text-decoration-thickness:2px;color:rgba(238,243,238,.42)}
+.m.weg .name{opacity:.55}
+.m.weg .t img{opacity:.35}
+.m.weg{background:rgba(255,77,66,.05)}
+.tag-status{display:none}
+.m.weg .tag-status{display:inline-block}
+.m.s-geloescht .tag-status{background:#4a4f4b;color:#e8ece8}
+.m.s-timeout .tag-status{background:var(--amber);color:#2a1a00}
+.m.s-gebannt .tag-status{background:var(--rot);color:#fff}
+.m.geleert{opacity:.6}
+
+.sys{align-self:center;max-width:92%;margin:4px 0;padding:5px 12px 4px;border-radius:999px;font:600 .86em/1.25 "Barlow Condensed";letter-spacing:.06em;text-transform:uppercase;text-align:center;color:var(--leise);background:rgba(255,255,255,.04);border:1px solid var(--linie)}
+.sys.rot{color:#ffc9c4;border-color:rgba(255,77,66,.35);background:rgba(255,77,66,.08)}
+.sys.amber{color:#ffe2a8;border-color:rgba(255,176,32,.35);background:rgba(255,176,32,.08)}
+.sys.blau{color:#c9f1ff;border-color:rgba(77,208,255,.35);background:rgba(77,208,255,.08)}
+.sys .st{opacity:.6;margin-right:6px}
+
+.neu{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));z-index:6;height:40px;padding:0 18px;border-radius:999px;background:var(--neon);color:var(--neon-d);font:800 17px/1 "Barlow Condensed";letter-spacing:.1em;text-transform:uppercase;box-shadow:0 6px 24px rgba(0,0,0,.5),0 0 18px rgba(57,255,20,.35)}
+
+/* ---------- Popover, Dialoge, Toasts ---------- */
+.pop{position:fixed;z-index:20;background:var(--carbon3);border:1.5px solid rgba(255,176,32,.6);border-radius:12px;padding:10px;box-shadow:0 12px 34px rgba(0,0,0,.6);min-width:230px}
+.poptitel{font:800 14px/1.1 "Barlow Condensed";letter-spacing:.14em;text-transform:uppercase;color:#ffe2a8;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.poptitel b{color:#fff}
+.popknoepfe{display:flex;gap:6px}
+.popknoepfe button,.naktionen button{flex:1;height:38px;padding:0 10px;border-radius:9px;background:rgba(255,176,32,.12);border:1.5px solid rgba(255,176,32,.45);font:800 16px/1 "Barlow Condensed";letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.popknoepfe button:hover,.naktionen button:hover{background:var(--amber);color:#2a1a00}
+.popknoepfe button.std,.naktionen button.std{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber) inset}
+.schleier{position:fixed;inset:0;z-index:30;background:rgba(3,6,4,.72);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
+.dialog{width:min(460px,100%);background:linear-gradient(180deg,#162018,#0f1611);border:1.5px solid rgba(57,255,20,.35);border-radius:16px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.dialog h2{font:800 26px/1.05 "Barlow Condensed";letter-spacing:.08em;text-transform:uppercase;color:#fff}
+.dialog p{margin-top:8px;color:rgba(238,243,238,.8)}
+.dialog p b{color:#fff}
+blockquote{margin-top:10px;padding:8px 12px;border-left:3px solid var(--rot);background:rgba(255,77,66,.08);border-radius:6px;color:rgba(238,243,238,.85);overflow-wrap:anywhere;max-height:6.5em;overflow:hidden}
+blockquote:empty{display:none}
+.feld{display:flex;flex-direction:column;gap:6px;margin-top:12px;font:800 14px/1 "Barlow Condensed";letter-spacing:.14em;text-transform:uppercase;color:var(--leise)}
+.feld input{height:42px;border-radius:10px;border:1.5px solid var(--linie);background:#0a0f0b;color:#fff;padding:0 12px;font:500 16px "Barlow";text-transform:none;letter-spacing:0}
+.feld input:focus{border-color:var(--neon);outline:none}
+.dknoepfe{display:flex;gap:8px;margin-top:16px}
+.dknoepfe button{flex:1;height:44px;border-radius:11px;font:800 18px/1 "Barlow Condensed";letter-spacing:.1em;text-transform:uppercase}
+.btn-zweit{border:1.5px solid var(--linie)!important;color:var(--leise)}
+.btn-zweit:hover{color:#fff;border-color:#fff!important}
+.btn-rot{background:var(--rot)!important;color:#fff!important;border:1.5px solid var(--rot)!important}
+.btn-rot:hover{background:#ff6b62!important}
+.dialog.nutzer{width:min(560px,100%);max-height:min(640px,92vh);display:flex;flex-direction:column}
+.nkopf{display:flex;align-items:flex-start;gap:10px}
+.nkopf>div{flex:1;min-width:0}
+.nkopf h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nmeta{margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font:600 15px/1 "Barlow Condensed";letter-spacing:.08em;text-transform:uppercase;color:var(--leise)}
+.btn-x{width:36px;height:36px;border-radius:10px;border:1.5px solid var(--linie);color:var(--leise);font-size:16px}
+.btn-x:hover{color:#fff;border-color:#fff}
+.nliste{margin-top:12px;flex:1;min-height:80px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:12px;background:rgba(0,0,0,.25);border:1px solid var(--linie)}
+.nliste .m{padding:5px 8px 6px 10px}
+.nliste .leer{padding:14px;text-align:center;color:var(--leise);font:600 15px "Barlow Condensed";letter-spacing:.08em;text-transform:uppercase}
+.naktionen{display:flex;gap:6px;margin-top:12px;align-items:center;flex-wrap:wrap}
+.naktionen .nlbl{font:800 14px/1 "Barlow Condensed";letter-spacing:.16em;text-transform:uppercase;color:var(--leise);margin-right:2px}
+body:not(.darf) .naktionen button{opacity:.35;filter:grayscale(1)}
+.nlink{margin-top:12px;align-self:flex-start;font:800 15px/1 "Barlow Condensed";letter-spacing:.1em;text-transform:uppercase;color:var(--neon);text-decoration:none}
+.nlink:hover{text-decoration:underline}
+
+.toasts{position:fixed;z-index:40;right:16px;bottom:16px;bottom:max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none;max-width:min(420px,calc(100% - 32px))}
+.toast{pointer-events:auto;padding:10px 14px;border-radius:11px;background:var(--carbon3);border:1.5px solid rgba(57,255,20,.6);box-shadow:0 10px 30px rgba(0,0,0,.55);font:600 15px/1.3 "Barlow";animation:rein .2s ease-out}
+.toast.fehler{border-color:var(--rot);background:#2a1312}
+.toast.info{border-color:rgba(77,208,255,.6)}
+.toast b{display:block;font:800 14px/1 "Barlow Condensed";letter-spacing:.14em;text-transform:uppercase;margin-bottom:4px;color:var(--neon)}
+.toast.fehler b{color:#ff8f88}.toast.info b{color:var(--blau)}
+@keyframes rein{from{transform:translateY(8px);opacity:0}}
+
+/* ---------- Handy ---------- */
+@media (max-width:640px){
+  .kopf{padding-left:10px;padding-right:10px}
+  .logo{width:32px;height:32px}
+  h1{font-size:22px}
+  .kanalzeile{font-size:13px}
+  .btn-twitch{height:36px;padding:0 12px;font-size:16px}
+  .btn-twitch .lang{display:none}.btn-twitch .kurz{display:inline}
+  .wer{max-width:110px;font-size:16px}
+  .btn-klein{height:30px;padding:0 9px;font-size:13px}
+  .z2{gap:8px;padding:8px 0}
+  .schalter .lbl{font-size:14px}
+  .btn-icon span{display:none}
+  .panel{grid-template-columns:1fr}
+  .hinweis{margin:0 -10px;padding:7px 10px;font-size:14px}
+  #liste{padding:8px 6px 12px}
+  .m{padding:6px 8px 7px 9px}
+  .name{max-width:58%;flex:none}
+  .tag .lang{display:none}.tag .kurz{display:inline}
+  .ak{width:34px;height:30px}
+  .pop{left:8px!important;right:8px!important;top:auto!important;bottom:max(8px,env(safe-area-inset-bottom))!important;min-width:0}
+  .poptitel{max-width:none}
+  .schleier{align-items:flex-end;padding:0}
+  .dialog{border-radius:18px 18px 0 0;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+  .dialog.nutzer{max-height:88vh}
+  .toasts{left:12px;right:12px;align-items:stretch;max-width:none}
+}

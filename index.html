@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="de"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b100c">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://static-cdn.jtvnw.net; connect-src wss://irc-ws.chat.twitch.tv https://api.twitch.tv https://id.twitch.tv; base-uri 'none'; form-action 'none'">
+<title>Mod-Chat · Green_Cap_Guy</title>
+<link rel="icon" href="assets/logo_cap.png">
+<link rel="stylesheet" href="modchat.css">
+</head>
+<body class="gr-m">
+<header class="kopf">
+  <div class="z1">
+    <img class="logo" src="assets/logo_cap.png" alt="">
+    <div class="titelblock">
+      <h1>Mod-Chat</h1>
+      <div class="kanalzeile"><i class="punkt" id="verbPunkt"></i><span id="kanalName">green_cap_guy</span><span class="trenn">·</span><span id="verbText">verbinde …</span></div>
+    </div>
+    <div class="konto">
+      <button id="btnLogin" class="btn-twitch" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.3 2 3 5.4V19h4.6v2.5h2.6L12.7 19h3.7l5-5V2H4.3Zm15.4 11.2-2.9 2.9h-4.6l-2.5 2.5v-2.5H5.9V3.7h13.8v9.5ZM16.8 7v5h-1.7V7h1.7Zm-4.6 0v5h-1.7V7h1.7Z"/></svg><span class="lang">Mit Twitch anmelden</span><span class="kurz">Anmelden</span></button>
+      <div id="angemeldet" class="angemeldet" hidden>
+        <span class="wer"><i id="modPunkt"></i><span id="modName"></span></span>
+        <button id="btnLogout" type="button" class="btn-klein">Abmelden</button>
+      </div>
+    </div>
+  </div>
+  <div class="z2">
+    <button id="chipAus" class="chip" type="button" title="Gefilterte Nachrichten ein- oder ausblenden">ausgeblendet: <b id="zAus">0</b></button>
+    <label class="schalter" title="Ausgeblendete Nachrichten testweise anzeigen"><input type="checkbox" id="swZeige"><span class="bahn"></span><span class="lbl">Gefilterte zeigen</span></label>
+    <button id="btnFilter" class="btn-icon" type="button" aria-expanded="false" aria-controls="filterpanel" title="Filter und Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5Z"/></svg><span>Filter</span></button>
+  </div>
+  <div id="filterpanel" class="panel" hidden>
+    <div class="pgruppe">
+      <div class="ptitel">Ausblenden</div>
+      <label class="schalter"><input type="checkbox" id="fBefehle"><span class="bahn"></span><span class="lbl">Befehle <em>(!…)</em></span></label>
+      <label class="schalter"><input type="checkbox" id="fStreamer"><span class="bahn"></span><span class="lbl">Streamer <em id="fStreamerName">(green_cap_guy)</em></span></label>
+      <label class="schalter"><input type="checkbox" id="fBots"><span class="bahn"></span><span class="lbl">Bots <em>(Streamer.bot, Nightbot …)</em></span></label>
+    </div>
+    <div class="pgruppe">
+      <div class="ptitel">Timeout-Standard</div>
+      <div class="segment" id="segTimeout">
+        <button type="button" data-v="60">1 Min.</button><button type="button" data-v="600">10 Min.</button><button type="button" data-v="3600">1 Std.</button>
+      </div>
+      <div class="ptitel">Schriftgröße</div>
+      <div class="segment" id="segGroesse">
+        <button type="button" data-v="s">Klein</button><button type="button" data-v="m">Mittel</button><button type="button" data-v="l">Groß</button>
+      </div>
+      <label class="schalter"><input type="checkbox" id="fZeit"><span class="bahn"></span><span class="lbl">Uhrzeit anzeigen</span></label>
+    </div>
+  </div>
+  <div id="hinweis" class="hinweis"></div>
+</header>
+
+<main id="liste" aria-live="polite" aria-label="Chat"></main>
+<button id="neuBtn" class="neu" type="button" hidden>Neue Nachrichten <span id="neuZahl"></span> ↓</button>
+
+<!-- Timeout-Auswahl -->
+<div id="popTimeout" class="pop" hidden role="menu">
+  <div class="poptitel">Timeout für <b id="popWer"></b></div>
+  <div class="popknoepfe">
+    <button type="button" data-v="60">1 Min.</button><button type="button" data-v="600">10 Min.</button><button type="button" data-v="3600">1 Std.</button>
+  </div>
+</div>
+
+<!-- Bann-Bestätigung -->
+<div id="dlgBann" class="schleier" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="bannTitel">
+    <h2 id="bannTitel">Dauerhaft bannen?</h2>
+    <p><b id="bannWer"></b> wird dauerhaft aus dem Chat gesperrt. Entbannen geht nur über Twitch.</p>
+    <blockquote id="bannZitat"></blockquote>
+    <label class="feld">Grund (optional)<input id="bannGrund" type="text" maxlength="200" placeholder="z. B. Beleidigung, Spam"></label>
+    <div class="dknoepfe"><button type="button" id="bannNein" class="btn-zweit">Abbrechen</button><button type="button" id="bannJa" class="btn-rot">Bannen</button></div>
+  </div>
+</div>
+
+<!-- Nutzerkarte -->
+<div id="dlgNutzer" class="schleier" hidden>
+  <div class="dialog nutzer" role="dialog" aria-modal="true" aria-labelledby="nTitel">
+    <div class="nkopf">
+      <div><h2 id="nTitel"></h2><div class="nmeta" id="nMeta"></div></div>
+      <button type="button" class="btn-x" id="nZu" aria-label="Schließen">✕</button>
+    </div>
+    <div class="nliste" id="nListe"></div>
+    <div class="naktionen" id="nAktionen">
+      <span class="nlbl">Timeout</span>
+      <button type="button" data-v="60">1 Min.</button><button type="button" data-v="600">10 Min.</button><button type="button" data-v="3600">1 Std.</button>
+      <button type="button" class="btn-rot" data-v="bann">Bannen</button>
+    </div>
+    <a class="nlink" id="nLink" href="#" target="_blank" rel="noopener noreferrer">Twitch-Nutzerkarte öffnen ↗</a>
+  </div>
+</div>
+
+<div id="toasts" class="toasts" aria-live="assertive"></div>
+
+<script src="config.js"></script>
+<script src="gcg_chat.js"></script>
+<script src="helix.js"></script>
+<script src="modchat.js"></script>
+</body></html>
