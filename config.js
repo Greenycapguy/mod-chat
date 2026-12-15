@@ -8,7 +8,7 @@
    Ein Client-Secret (Geheimschlüssel) gehört NIEMALS in diese Datei!
    ===================================================================== */
 const GCG_MODCHAT = {
-  clientId: "HIER_CLIENT_ID_EINTRAGEN",
+  clientId: "aoyh1xlz8st5689nluko4cvkwgidec",
 
   /* Twitch-Kanal (klein geschrieben). Lässt sich auch per Link überschreiben: ...?kanal=anderer_kanal */
   kanal: "green_cap_guy",
