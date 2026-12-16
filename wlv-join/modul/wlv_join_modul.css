@@ -1,0 +1,14 @@
+/* ===== WLV-JOIN-MODUL: Styles ===== */
+.wlvj-cam{position:absolute;left:0;top:0;width:10px;height:10px;overflow:hidden;opacity:0;pointer-events:none;background:#000;transition:opacity .25s ease;will-change:left,top,width,height}
+.wlvj-cam iframe{position:absolute;left:0;top:0;width:1280px;height:720px;border:0;background:transparent;pointer-events:none;transform-origin:0 0}
+/* Kamera ist live: Platzhalter ausblenden, damit das Bild darunter sichtbar wird */
+.wlvj-live>.ph{display:none!important}
+/* Spieler war schon verbunden und ist weg: Hinweis im Platzhalter */
+.wlvj-weg>.ph .ph-lbl{font-size:0!important}
+.wlvj-weg>.ph .ph-lbl::after{content:'VERBINDUNG WIRD WIEDERHERGESTELLT …';font-size:14px;letter-spacing:2px}
+.ik-cam.wlvj-weg>.ph .ph-lbl::after{font-size:20px}
+#wlvj-hud{position:absolute;inset:0;pointer-events:none;z-index:99}
+.wlvj-lat{position:absolute;max-width:400px;font:700 15px/1.2 BC,'Barlow Condensed',sans-serif;letter-spacing:.5px;color:#fff;background:rgba(0,0,0,.72);border-left:4px solid #888;border-radius:6px;padding:4px 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.wlvj-lat b{font-family:Anton,sans-serif;font-weight:400;letter-spacing:1px;margin-right:4px}
+.wlvj-lat.gut{border-left-color:#4dff9a}.wlvj-lat.mittel{border-left-color:#ffc83d}.wlvj-lat.schlecht{border-left-color:#ff3b5c}
+#wlvj-uhr{position:absolute;right:24px;bottom:18px;z-index:100;font:400 44px/1 Anton,monospace;letter-spacing:2px;color:#fff;background:rgba(0,0,0,.75);padding:8px 16px;border-radius:10px;font-variant-numeric:tabular-nums;pointer-events:none}

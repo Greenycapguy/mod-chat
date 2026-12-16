@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Links erstellen · Wer lacht, verliert</title>
+<link rel="icon" href="assets/favicon.png">
+<link rel="stylesheet" href="join.css">
+<style>
+.links-raster{display:grid;grid-template-columns:1fr;gap:18px;max-width:980px;margin:0 auto}
+.reihe{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.reihe input{flex:1;min-width:220px}
+.link{display:grid;grid-template-columns:150px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid rgba(255,215,90,.15)}
+.link:first-child{border-top:0}
+.link .wer{font-family:Anton,sans-serif;letter-spacing:1px;font-size:20px}
+.link code{display:block;font-family:ui-monospace,Consolas,monospace;font-size:14px;color:#ffe9b0;background:rgba(0,0,0,.4);border-radius:10px;padding:8px 10px;overflow-wrap:anywhere}
+.link .knopf{font-size:15px;padding:8px 14px 6px}
+.zahl{width:110px!important}
+.hinw{color:var(--dim);font-size:16px;margin:8px 0 0}
+@media (max-width:760px){.link{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="buehne" aria-hidden="true"><div class="strahlen"></div><div class="vignette"></div></div>
+<main id="app">
+  <header class="kopf">
+    <img class="logo" src="assets/logo_d.webp" alt="Wer lacht, verliert">
+    <div class="kopf-txt"><div class="unter">Nur für Alex</div><h1>Links erstellen</h1></div>
+  </header>
+  <div class="links-raster">
+    <section class="karte">
+      <div class="schritt"><span>1</span>Raumschlüssel</div>
+      <div class="reihe">
+        <input id="k" type="text" maxlength="40" placeholder="6–40 Zeichen: Buchstaben, Zahlen, - und _" autocomplete="off" spellcheck="false">
+        <button type="button" class="knopf zweit" id="zufall">Neuer Zufallsschlüssel</button>
+      </div>
+      <span class="fehler" id="fehler-k"></span>
+      <p class="hinw">Der Schlüssel ist das Passwort für euren Raum. Er steht nur in den Links, nirgends sonst. Schick die Links nur per Privatnachricht, nie in den Twitch-Chat. Für jede Show darfst du einen neuen nehmen; dann aber auch im Overlay (&amp;raum=…) tauschen.</p>
+      <div class="reihe" style="margin-top:14px;align-items:center">
+        <label class="feld" style="margin:0"><span class="feld-titel">Spieler</span><input id="n" class="zahl" type="text" inputmode="numeric" value="5"></label>
+        <label class="haken klein" style="margin:22px 0 0"><input type="checkbox" id="fest" checked><span>Platz im Link festlegen (Spieler können nicht falsch wählen)</span></label>
+      </div>
+    </section>
+    <section class="karte">
+      <div class="schritt"><span>2</span>Links</div>
+      <div id="liste"><p class="hinw">Erst einen gültigen Schlüssel eingeben.</p></div>
+    </section>
+    <section class="karte">
+      <div class="schritt"><span>3</span>Overlay in OBS</div>
+      <p class="hinw" style="margin-top:0">Häng das hier an die Adresse deiner Overlay-Browserquelle an (hinter <code>Wer_lacht_verliert_Overlay.html?</code>):</p>
+      <div class="link"><span class="wer">Overlay</span><code id="ov"></code><button type="button" class="knopf klein" data-kopie="ov">Kopieren</button></div>
+      <div class="link"><span class="wer">Mit Latenz-Anzeige</span><code id="ov2"></code><button type="button" class="knopf klein" data-kopie="ov2">Kopieren</button></div>
+    </section>
+  </div>
+  <footer class="fuss">Diese Seite speichert den Schlüssel nur in diesem Browser (für dich), nicht im Internet.</footer>
+</main>
+<script src="gemeinsam.js"></script>
+<script>
+(function(){
+  'use strict';
+  var W=window.WLVJ, $=function(i){return document.getElementById(i)};
+  var basis=location.href.replace(/links\.html.*$/,'').replace(/[?#].*$/,'');
+  if(!/\/$/.test(basis))basis=basis.replace(/[^/]*$/,'');
+  var kEl=$('k'),nEl=$('n');
+  try{kEl.value=localStorage.getItem('wlvj_admin_k')||''}catch(e){}
+  function zeile(wer,url,id){return '<div class="link"><span class="wer">'+wer+'</span><code id="'+id+'">'+url.replace(/&/g,'&amp;')+'</code><button type="button" class="knopf klein" data-kopie="'+id+'">Kopieren</button></div>'}
+  function bau(){
+    var k=kEl.value.trim(),n=Math.max(2,Math.min(5,parseInt(nEl.value,10)||5)),fest=$('fest').checked;
+    if(!W.schluesselOk(k)){$('fehler-k').textContent=k?'Nur Buchstaben, Zahlen, - und _ und 6 bis 40 Zeichen.':'';$('liste').innerHTML='<p class="hinw">Erst einen gültigen Schlüssel eingeben.</p>';$('ov').textContent='';$('ov2').textContent='';return}
+    $('fehler-k').textContent='';try{localStorage.setItem('wlvj_admin_k',k)}catch(e){}
+    var h='';for(var i=1;i<=n;i++)h+=zeile('Spieler '+i,basis+'?k='+encodeURIComponent(k)+'&platz='+i+(fest?'&fest=1':''),'l'+i);
+    h+=zeile('Du (Host)',basis+'?k='+encodeURIComponent(k)+'&platz=host','lh');
+    h+=zeile('Showbild (optional)',basis+'?k='+encodeURIComponent(k)+'&platz=show','ls');
+    $('liste').innerHTML=h;
+    $('ov').textContent='spieler='+n+'&raum='+k;
+    $('ov2').textContent='spieler='+n+'&raum='+k+'&latenz=1&uhr=1';
+  }
+  kEl.addEventListener('input',bau);nEl.addEventListener('input',bau);$('fest').addEventListener('change',bau);
+  $('zufall').addEventListener('click',function(){kEl.value=W.zufallsSchluessel();bau()});
+  document.addEventListener('click',function(e){var b=e.target.closest('[data-kopie]');if(!b)return;var t=$(b.dataset.kopie).textContent;
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){b.textContent='Kopiert ✓';setTimeout(function(){b.textContent='Kopieren'},1400)}).catch(function(){var r=document.createRange();r.selectNodeContents($(b.dataset.kopie));var s=getSelection();s.removeAllRanges();s.addRange(r)})});
+  bau();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#7d0a22">
+<title>Zuschalten · Wer lacht, verliert</title>
+<link rel="icon" href="assets/favicon.png">
+<link rel="stylesheet" href="join.css">
+</head>
+<body>
+<div class="buehne" aria-hidden="true"><div class="strahlen"></div><div class="vignette"></div></div>
+
+<main id="app">
+  <header class="kopf">
+    <img class="logo" src="assets/logo_d.webp" alt="Wer lacht, verliert">
+    <div class="kopf-txt">
+      <div class="unter">Gameshow bei Green_Cap_Guy</div>
+      <h1>Zuschalten</h1>
+    </div>
+  </header>
+
+  <!-- Fehler: Link unvollstaendig -->
+  <section id="kein-link" class="karte fehlerkarte" hidden>
+    <h2>Dieser Link ist unvollständig</h2>
+    <p>Im Einladungslink fehlt der Raumschlüssel. Bitte frag Alex nach deinem persönlichen Link und öffne ihn genau so, wie er dir geschickt wurde.</p>
+  </section>
+
+  <!-- Schritt 1 + 2: Einrichten -->
+  <form id="einrichten" class="raster" novalidate hidden>
+    <section class="karte">
+      <div class="schritt"><span>1</span>Wer bist du?</div>
+      <label class="feld">
+        <span class="feld-titel">Dein Name im Stream</span>
+        <input id="name" type="text" maxlength="22" autocomplete="nickname" placeholder="z. B. Kevin" required>
+        <span class="feld-hinweis">So steht er unter deiner Kamera. 2 bis 22 Zeichen.</span>
+        <span class="fehler" id="fehler-name" role="alert"></span>
+      </label>
+
+      <div class="feld" id="platz-feld">
+        <span class="feld-titel">Dein Platz</span>
+        <div class="plaetze" id="plaetze" role="radiogroup" aria-label="Platz wählen"></div>
+        <span class="feld-hinweis" id="platz-hinweis">Nimm den Platz, den Alex dir gesagt hat.</span>
+        <span class="fehler" id="fehler-platz" role="alert"></span>
+      </div>
+      <div class="rolle-host" id="rolle-host" hidden>
+        <div class="rolle-badge">★ HOST</div>
+        <p id="rolle-host-txt">Das ist dein Host-Zugang. Die Spieler hören dich hier, und du siehst und hörst alle. Deine Kamera im Stream kommt weiter direkt aus OBS, ohne Verzögerung.</p>
+      </div>
+    </section>
+
+    <section class="karte">
+      <div class="schritt"><span>2</span>Kamera &amp; Mikro</div>
+      <div class="vorschau-box">
+        <video id="vorschau" playsinline muted autoplay></video>
+        <div class="vorschau-leer" id="vorschau-leer">
+          <div class="cam-icon"></div>
+          <button type="button" class="knopf zweit" id="freigeben">Kamera &amp; Mikro freigeben</button>
+          <small>Dein Browser fragt gleich nach der Erlaubnis.</small>
+        </div>
+        <div class="pegel" aria-hidden="true"><i id="pegel"></i></div>
+      </div>
+      <div class="zeile2">
+        <label class="feld">
+          <span class="feld-titel">Kamera</span>
+          <select id="kamera" disabled><option>Erst freigeben</option></select>
+        </label>
+        <label class="feld">
+          <span class="feld-titel">Mikrofon</span>
+          <select id="mikro" disabled><option>Erst freigeben</option></select>
+        </label>
+      </div>
+      <span class="fehler" id="fehler-geraete" role="alert"></span>
+
+      <label class="haken">
+        <input type="checkbox" id="kopfhoerer">
+        <span><b>Ich trage Kopfhörer.</b> Ohne Kopfhörer hört man die anderen über dein Mikro im Stream (Echo).</span>
+      </label>
+      <span class="fehler" id="fehler-kopfhoerer" role="alert"></span>
+      <label class="haken klein">
+        <input type="checkbox" id="echo" checked>
+        <span>Echo-Unterdrückung an (empfohlen). Nur ausschalten, wenn du sicher mit Kopfhörern spielst. Das spart ein paar Millisekunden.</span>
+      </label>
+    </section>
+
+    <section class="karte tipps">
+      <div class="schritt"><span>!</span>So bleibt es ohne Verzögerung</div>
+      <ul>
+        <li>Am besten <b>LAN-Kabel</b>, sonst nah am WLAN-Router. Mobilfunk nur im Notfall.</li>
+        <li>Downloads, Netflix und Spiele-Updates im Haushalt <b>pausieren</b>.</li>
+        <li>Diesen Tab offen und im Vordergrund lassen. Am Handy den <b>Bildschirm nicht sperren</b>.</li>
+        <li>Gesicht gut ausleuchten, Licht von vorne. Kamera auf Augenhöhe.</li>
+      </ul>
+      <button type="submit" class="knopf haupt" id="los">Jetzt zuschalten</button>
+      <span class="fehler" id="fehler-los" role="alert"></span>
+    </section>
+  </form>
+
+  <!-- Live -->
+  <section id="live" hidden>
+    <div class="live-raster" id="live-raster">
+      <div class="live-video">
+        <div class="live-leiste">
+          <div class="live-punkt"></div>
+          <div class="live-txt"><b id="live-titel">Du bist zugeschaltet</b><span id="live-unter">Alex sieht dich jetzt in seinem Overlay.</span></div>
+          <button type="button" class="knopf klein" id="verlassen">Verlassen</button>
+        </div>
+        <div class="live-rahmen"><iframe id="vdo" title="Verbindung" allow="camera; microphone; autoplay; fullscreen; display-capture" allowfullscreen></iframe></div>
+        <p class="live-hinweis">Unten siehst du die anderen. Mikro und Kamera kannst du dort auch stummschalten. Bitte lass den Tab offen, bis Alex die Show beendet.</p>
+      </div>
+      <aside class="karte chat-karte" id="chat-karte" aria-label="Twitch-Chat">
+        <div class="chat-kopf">
+          <svg class="twitch-logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.3 2 2.5 6.3v13.4h4.7V22h2.6l2.3-2.3h3.7l5.2-5.2V2H4.3zm15 11.6-2.9 2.9h-3.7l-2.3 2.3v-2.3H6.6V3.7h12.7v9.9zM15.9 7v5.6h-1.8V7h1.8zm-4.8 0v5.6H9.3V7h1.8z"/></svg>
+          <div class="chat-titel"><b>Twitch-Chat</b><span>twitch.tv/green_cap_guy</span></div>
+          <a class="chat-popout" id="chat-popout" href="https://www.twitch.tv/popout/green_cap_guy/chat?darkpopout" target="_blank" rel="noopener">In neuem Fenster</a>
+        </div>
+        <div class="chat-rahmen"><iframe id="chat" title="Twitch-Chat von Green_Cap_Guy"></iframe></div>
+        <p class="chat-hinweis">Mitlesen geht ohne Anmeldung. Zum Mitschreiben meldest du dich direkt im Chat bei Twitch an.</p>
+      </aside>
+    </div>
+  </section>
+
+  <footer class="fuss">Wer lacht, verliert · Green_Cap_Guy · Bild und Ton laufen direkt von dir zu Alex (Peer-to-Peer über VDO.Ninja).</footer>
+</main>
+
+<script src="gemeinsam.js"></script>
+<script src="join.js"></script>
+</body>
+</html>

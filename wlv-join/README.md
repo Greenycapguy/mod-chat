@@ -1,0 +1,85 @@
+# Wer lacht, verliert – Zuschalten
+
+Mit dieser Seite schalten sich die Spieler für „Wer lacht, verliert“ von Green_Cap_Guy per Browser zu, mit Kamera und Ton. Sie landen automatisch in der richtigen Kachel des OBS-Overlays, und ihr Name wird übernommen.
+
+Die Seite ist rein statisch (GitHub Pages). Bild und Ton laufen Peer-to-Peer über **VDO.Ninja**, also direkt von Spieler zu OBS, ohne eigenen Server.
+
+## Dateien
+
+| Datei | Wofür |
+| --- | --- |
+| index.html, join.css, join.js | Beitrittsseite (Spieler, Host, Showbild) |
+| gemeinsam.js | Einstellungen und Berechnung der Raum- und Stream-IDs aus dem Raumschlüssel |
+| links.html | Link-Generator für Alex (Schlüssel eingeben, dann alle Links kopieren) |
+| modul/ | Overlay-Modul (wlv_join_modul.js/.css und fertiges einbau_snippet.html), wird ins OBS-Overlay eingebaut |
+| fonts/, assets/ | Schriften aus dem Overlay, Logo D |
+| .nojekyll | GitHub Pages liefert die Dateien unverändert aus |
+
+## Sicherheit
+
+- Im Repo steht **kein Geheimnis**. Den Raumschlüssel legt Alex selbst fest. Er steht nur in den Links (`?k=…`) und in der Overlay-Adresse (`&raum=…`).
+- Der Schlüssel ist gleichzeitig das VDO.Ninja-Passwort für Raum und Streams. Ohne ihn kann niemand zuschauen oder sich zuschalten.
+- Links nur per Privatnachricht verschicken, nie in den Twitch-Chat und nie im Stream zeigen. Wer den Schlüssel tauschen will, nimmt einfach einen neuen, schickt neue Links und ändert `&raum=` im Overlay.
+
+## Links (Beispiel mit Schlüssel `MeinGeheimerRaum7`)
+
+- Spieler 1: `https://greenycapguy.github.io/wlv-join/?k=MeinGeheimerRaum7&platz=1&fest=1` (Spieler 2–5 entsprechend)
+- Host (Alex): `https://greenycapguy.github.io/wlv-join/?k=MeinGeheimerRaum7&platz=host`
+- Showbild (optional, OBS-Virtuelle-Kamera an die Spieler): `…?k=MeinGeheimerRaum7&platz=show`
+- Alle Links auf einmal: `https://greenycapguy.github.io/wlv-join/links.html`
+
+Parameter der Beitrittsseite: `k` = Raumschlüssel (6–40 Zeichen, A–Z, a–z, 0–9, - und _), `platz` = 1–5 | host | show, `fest=1` = Platz nicht änderbar, `name` = Name vorausfüllen, `spieler` = wie viele Plätze wählbar sind.
+
+## Overlay-Adresse in OBS
+
+An die bestehende Overlay-Adresse anhängen: `&raum=MeinGeheimerRaum7` (und wie gehabt `&spieler=5`).
+Zum Messen: `&latenz=1` (Verzögerung pro Kachel) und `&uhr=1` (Millisekunden-Uhr).
+
+In der OBS-Browserquelle müssen gesetzt sein:
+- Breite 1920, Höhe 1080
+- Haken bei **„Audio über OBS steuern“**, dann kommt der Ton der Spieler als Audioquelle in den Mixer.
+- Haken **aus** bei „Quelle herunterfahren, wenn nicht sichtbar“ und „Browser aktualisieren, wenn Szene aktiv wird“, sonst baut sich jede Verbindung neu auf.
+
+## Twitch-Chat im Live-Zustand
+
+Nachdem ein Spieler auf „Jetzt zuschalten“ gedrückt hat, erscheint neben seiner Verbindung der offizielle Twitch-Chat von twitch.tv/green_cap_guy: am Desktop rechts in voller Höhe, am Handy unter der Kamera. Jeder Spieler sieht ihn einzeln in seinem Browser. Mitlesen geht ohne Twitch-Anmeldung; wer mitschreiben will, meldet sich direkt im Chat bei Twitch an. Der Parameter parent wird automatisch aus der Adresse gesetzt (location.hostname, lokal zusätzlich localhost und 127.0.0.1). Mit &chat=0 im Link wird der Chat nicht geladen. Beim „Verlassen“ wird der Chat wieder entladen.
+
+## Technik: VDO.Ninja-Parameter
+
+Geprüft gegen docs.vdo.ninja und den aktuellen Quellcode (VDO.Ninja v31.x), Stand 16.12.2026.
+
+**Sender (Beitrittsseite, im iframe):**
+`room`, `password`, `push` (feste ID pro Platz, aus dem Schlüssel abgeleitet), `label` (Name), `autostart`, `webcam`, `videodevice`/`audiodevice` (Auswahl von der Seite), `quality=1` (720p), `maxframerate=30`, `roombitrate=400` (die Spieler sehen sich untereinander sparsam, das spart Upload für die volle Qualität an OBS), `buffer=0` (die Mitspieler, die man sieht und hört, kommen ohne Zusatzpuffer), `showlabels`, optional `aec=0&agc=0&denoise=0` (nur mit Kopfhörer).
+
+**Empfänger (Overlay-Modul, ein iframe pro Platz):**
+`view` + `room` + `solo` (Stream-IDs in einem Raum sind nur aus dem Raum heraus abrufbar), `password`, `cleanoutput`, `transparent`, `cover` (Kachel komplett gefüllt), `autostart`, `buffer=0` (minimaler Jitter-Puffer), `noap` (keine WebAudio-Verarbeitung beim Empfang), `bitrate=2000`, für den Host zusätzlich `noaudio`.
+
+**Bewusst NICHT gesetzt, weil sie Verzögerung kosten:** `chunked` (Pufferbetrieb), `meshcast` (Umweg über Server), `relay`/`privacy` (erzwingt TURN-Relay), `buffer>0`, `sync` (Audio-Ausgleich mit Verzögerungsknoten).
+
+## Ehrlich: Wie viel Verzögerung ist realistisch?
+
+„Null“ Verzögerung gibt es bei keiner Videoverbindung, auch nicht bei Discord oder Zoom. Mit diesem Aufbau fällt aber kein zusätzlicher Puffer an:
+
+| Situation beim Spieler | Glas-zu-Glas (Kamera bis OBS-Bild) |
+| --- | --- |
+| LAN-Kabel, gleiche Region, direkte P2P-Verbindung | ca. 100–200 ms |
+| Gutes WLAN | ca. 150–250 ms |
+| Verbindung über TURN-Relay (strenge Firewall/Mobilfunk-NAT) | +20–80 ms |
+| Mobilfunk, schwaches WLAN, ausgelasteter Rechner | 250–400 ms und mehr, mit Schwankungen |
+
+- Bild und Ton **eines** Spielers kommen zusammen an (gleiche WebRTC-Verbindung, lippensynchron). Das alte Problem mit Discord-Ton und separat übertragenem Bild entfällt.
+- Die eigene Kamera und das Mikro von Alex kommen direkt in OBS an (0 ms). Die Spieler sind etwa um ihre Verbindungsverzögerung „hinterher“. Das wirkt wie ein normaler Videocall.
+- Am meisten hängt die Verzögerung ab von: Upload und WLAN des Spielers, der Webcam selbst (USB-Webcams haben oft schon 30–100 ms Eigenverzögerung), der CPU des Spielergeräts, der Entfernung, P2P oder Relay und der Last in OBS beim Dekodieren von 5 Streams.
+- Die Twitch-Verzögerung gilt für den ganzen Stream gleich und spielt für die Show keine Rolle.
+
+**Messen:** Overlay mit `&latenz=1` zeigt pro Kachel die Schätzung (RTT/2 + Puffer + ca. 45 ms für Kodieren/Dekodieren), RTT, Jitter-Puffer, P2P/RELAY und kbps. Die Eigenverzögerung der Kamera ist darin nicht enthalten. Den echten Wert liefert der **Uhr-Test**: Overlay mit `&uhr=1`, mit dem Handy die Beitrittsseite öffnen und die Handykamera auf den Bildschirm mit dem Overlay richten. Ein Screenshot zeigt dann die echte Uhr und die abgefilmte Uhr in der Kachel. Die Differenz ist die Glas-zu-Glas-Verzögerung.
+
+## Bandbreite (Richtwerte bei 5 Spielern)
+
+- Pro Spieler Upload ca. 3–4 Mbit/s (2 Mbit/s an OBS und 4 × 0,4 Mbit/s an die Mitspieler), Download ca. 2–3 Mbit/s.
+- Bei Alex Download ca. 10–12 Mbit/s (5 Spieler in voller Qualität und der Host-Tab). Das optionale Showbild braucht zusätzlich etwa 1 Mbit/s Upload pro Spieler.
+
+## Offen und noch nicht getestet
+
+- Echte Übertragung mit echten Kameras, echten Internetanschlüssen und in Alex' OBS 32 unter Windows: **noch nicht getestet**. Getestet ist nur auf dem Server (headless Chrome mit Fake-Kamera), dort auch eine echte VDO.Ninja-Verbindung über das Internet.
+- iPhone/Safari: Die Seite ist dafür gebaut, aber noch nicht auf echtem Gerät geprüft.

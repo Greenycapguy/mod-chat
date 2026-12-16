@@ -1,0 +1,77 @@
+/* Wer lacht, verliert – gemeinsame Einstellungen fuer Beitrittsseite und Link-Seite.
+   Hier stehen KEINE Geheimnisse. Der Raumschluessel kommt nur ueber den Link (?k=...). */
+(function () {
+  'use strict';
+  var CONFIG = {
+    vdoBasis: 'https://vdo.ninja/', // muss identisch mit &vdo= im Overlay-Modul sein (Standard dort ebenfalls https://vdo.ninja/)
+    maxSpieler: 5,
+    qualitaet: 1,        // 0 = 1080p, 1 = 720p (Standard, reicht fuer die Kacheln und das Intro-Close-up), 2 = 360p
+    fps: 30,             // Bilder pro Sekunde
+    raumBitrate: 400,    // kbps, mit denen sich die Spieler GEGENSEITIG sehen (spart Upload; OBS fordert separat volle Qualitaet an)
+    showRaumBitrate: 1000 // kbps fuer das optionale Showbild (OBS-Virtuelle-Kamera), damit Texte fuer die Spieler lesbar sind
+  };
+
+  /* Muss Zeichen fuer Zeichen identisch mit wlvjIds() im Overlay-Modul sein. */
+  function fnv(s) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(36);
+  }
+  function schluesselOk(k) { return typeof k === 'string' && /^[A-Za-z0-9_-]{6,40}$/.test(k); }
+  function ids(k) {
+    var h = fnv('wlv|' + k) + fnv(k + '|gcg');
+    return {
+      raum: 'wlvraum' + h,
+      strom: function (platz) {
+        if (platz === 'host') return 'wlv' + h + 'host';
+        if (platz === 'show') return 'wlv' + h + 'show';
+        return 'wlv' + h + 'p' + parseInt(platz, 10);
+      }
+    };
+  }
+  function enc(v) { return encodeURIComponent(v); }
+
+  /* Sende-Link (laeuft im iframe der Beitrittsseite).
+     o = { k, platz ('1'..'5' | 'host' | 'show'), name, videoGeraet (Label | '' | '0'), audioGeraet (Label | '' | '0'), echo (true/false) } */
+  function pushUrl(o) {
+    var id = ids(o.k);
+    var p = [];
+    p.push('room=' + enc(id.raum));
+    p.push('password=' + enc(o.k));
+    p.push('push=' + enc(id.strom(o.platz)));
+    p.push('label=' + enc((o.name || '').replace(/_/g, ' ')));
+    p.push('autostart');                       // kein extra Start-Knopf
+    if (o.videoGeraet === '0') p.push('videodevice=0');      // nur Mikro (z. B. Host, Kamera laeuft schon in OBS)
+    else { p.push('webcam'); if (o.videoGeraet) p.push('videodevice=' + enc(o.videoGeraet)); }
+    if (o.audioGeraet === '0') p.push('audiodevice=0');
+    else if (o.audioGeraet) p.push('audiodevice=' + enc(o.audioGeraet));
+    p.push('quality=' + CONFIG.qualitaet);
+    p.push('maxframerate=' + CONFIG.fps);
+    p.push('roombitrate=' + (o.platz === 'show' ? CONFIG.showRaumBitrate : CONFIG.raumBitrate));
+    p.push('buffer=0');                        // die Mitspieler, die man selbst sieht/hoert, ohne Zusatzpuffer
+    p.push('showlabels');                      // Namen unter den Mitspielern
+    if (o.echo === false) { p.push('aec=0'); p.push('agc=0'); p.push('denoise=0'); } // nur mit Kopfhoerer: spart Audio-Verarbeitungszeit
+    return CONFIG.vdoBasis + '?' + p.join('&');
+  }
+
+  /* Empfangs-Link, so wie ihn das Overlay-Modul baut (nur zur Anzeige/Doku auf der Link-Seite). */
+  function viewUrl(k, platz, opt) {
+    opt = opt || {};
+    var id = ids(k);
+    var p = ['view=' + enc(id.strom(platz)), 'room=' + enc(id.raum), 'solo', 'password=' + enc(k),
+      'cleanoutput', 'transparent', 'cover', 'autostart', 'buffer=0', 'noap', 'bitrate=' + (opt.bitrate || 2000)];
+    if (opt.codec) p.push('codec=' + enc(opt.codec));
+    if (platz === 'host' || opt.stumm) p.push('noaudio');
+    return CONFIG.vdoBasis + '?' + p.join('&');
+  }
+
+  function zufallsSchluessel() {
+    var z = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', a = new Uint8Array(14), s = '';
+    crypto.getRandomValues(a);
+    for (var i = 0; i < a.length; i++) s += z[a[i] % z.length];
+    return s;
+  }
+
+  window.WLVJ_CONFIG = CONFIG;
+  window.WLVJ = { fnv: fnv, ids: ids, schluesselOk: schluesselOk, pushUrl: pushUrl, viewUrl: viewUrl, zufallsSchluessel: zufallsSchluessel };
+})();

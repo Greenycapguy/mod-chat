@@ -1,0 +1,252 @@
+/* Wer lacht, verliert – Beitrittsseite (Spieler, Host, Showbild) */
+(function () {
+  'use strict';
+  var C = window.WLVJ_CONFIG, W = window.WLVJ;
+  var Q = new URLSearchParams(location.search);
+  var FARBEN = ['#ff3d8b', '#ffc23d', '#3de0ff', '#9b6bff', '#4dff9a'];
+  var $ = function (id) { return document.getElementById(id); };
+
+  var K = (Q.get('k') || '').trim();
+  var PLATZ_LINK = (Q.get('platz') || '').trim().toLowerCase();
+  var FEST = Q.get('fest') === '1';
+  var ROLLE = PLATZ_LINK === 'host' ? 'host' : PLATZ_LINK === 'show' ? 'show' : 'spieler';
+  var maxSp = Math.max(1, Math.min(C.maxSpieler, parseInt(Q.get('spieler') || C.maxSpieler, 10) || C.maxSpieler));
+
+  var zustand = { platz: null, stream: null, audioCtx: null, analyser: null, raf: 0, live: false };
+  window.__wlvj = zustand; // fuer Tests
+
+  if (!W.schluesselOk(K)) { $('kein-link').hidden = false; window.__joinReady = true; return; }
+  $('einrichten').hidden = false;
+
+  /* ---------- Name ---------- */
+  var nameEl = $('name');
+  var gespeichert = '';
+  try { gespeichert = localStorage.getItem('wlvj_name') || ''; } catch (e) {}
+  nameEl.value = (Q.get('name') || gespeichert || '').slice(0, 22);
+  if (ROLLE === 'host' && !nameEl.value) nameEl.value = 'Green_Cap_Guy';
+  if (ROLLE === 'show' && !nameEl.value) nameEl.value = 'Showbild';
+
+  function nameSauber(v) { return String(v || '').replace(/\s+/g, ' ').trim(); }
+  function pruefeName() {
+    var n = nameSauber(nameEl.value), f = '';
+    if (n.length < 2) f = 'Bitte gib mindestens 2 Zeichen ein.';
+    else if (n.length > 22) f = 'Maximal 22 Zeichen.';
+    else if (/[<>"\\]/.test(n)) f = 'Bitte keine Sonderzeichen wie < > " oder \\.';
+    $('fehler-name').textContent = f;
+    nameEl.classList.toggle('ungueltig', !!f);
+    return !f;
+  }
+  nameEl.addEventListener('input', function () { if ($('fehler-name').textContent) pruefeName(); });
+
+  /* ---------- Platz ---------- */
+  var plaetzeEl = $('plaetze');
+  if (ROLLE === 'spieler') {
+    for (var i = 1; i <= C.maxSpieler; i++) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'platz'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
+      b.dataset.platz = String(i); b.style.setProperty('--c', FARBEN[i - 1]);
+      b.innerHTML = '<b>' + i + '</b><small>Spieler ' + i + '</small>';
+      if (i > maxSp) b.disabled = true;
+      b.addEventListener('click', function () { waehlePlatz(this.dataset.platz); });
+      plaetzeEl.appendChild(b);
+    }
+    var vor = parseInt(PLATZ_LINK, 10);
+    if (vor >= 1 && vor <= maxSp) {
+      waehlePlatz(String(vor));
+      if (FEST) { Array.prototype.forEach.call(plaetzeEl.children, function (x) { if (x.dataset.platz !== String(vor)) x.disabled = true; }); $('platz-hinweis').textContent = 'Dein Platz ist im Link fest eingestellt.'; }
+      else $('platz-hinweis').textContent = 'Alex hat dir Platz ' + vor + ' vorgeschlagen.';
+    }
+  } else {
+    $('platz-feld').hidden = true; $('rolle-host').hidden = false;
+    zustand.platz = ROLLE;
+    if (ROLLE === 'show') {
+      $('rolle-host').querySelector('.rolle-badge').textContent = '▶ SHOWBILD';
+      $('rolle-host-txt').textContent = 'Damit schickst du den Spielern das Overlay fast ohne Verzögerung (OBS: Virtuelle Kamera starten und hier als Kamera wählen). Ton wird hier nicht gesendet.';
+    }
+  }
+  function waehlePlatz(p) {
+    zustand.platz = p;
+    Array.prototype.forEach.call(plaetzeEl.children, function (x) { x.setAttribute('aria-checked', x.dataset.platz === p ? 'true' : 'false'); });
+    $('fehler-platz').textContent = '';
+  }
+
+  /* ---------- Geraete ---------- */
+  var kameraEl = $('kamera'), mikroEl = $('mikro'), video = $('vorschau');
+  if (ROLLE !== 'spieler') { $('kopfhoerer').checked = true; $('kopfhoerer').closest('label').hidden = true; }
+  if (ROLLE === 'show') { $('echo').closest('label').hidden = true; }
+
+  function fehlerText(e) {
+    var n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') return 'Zugriff verweigert. Erlaube Kamera und Mikro für diese Seite (Schloss-Symbol neben der Adresse) und lade neu.';
+    if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'Keine passende Kamera oder kein Mikro gefunden. Ist alles angesteckt?';
+    if (n === 'NotReadableError' || n === 'AbortError') return 'Kamera oder Mikro wird gerade von einem anderen Programm benutzt (z. B. Discord, Zoom, OBS). Bitte dort schließen.';
+    if (!navigator.mediaDevices) return 'Dein Browser erlaubt hier keinen Kamerazugriff. Bitte nimm Chrome, Edge oder Safari in der aktuellen Version.';
+    return 'Kamera/Mikro konnten nicht gestartet werden: ' + (e && e.message ? e.message : n || 'unbekannter Fehler');
+  }
+
+  function stopVorschau() {
+    cancelAnimationFrame(zustand.raf);
+    if (zustand.stream) zustand.stream.getTracks().forEach(function (t) { t.stop(); });
+    zustand.stream = null;
+    if (zustand.audioCtx) { try { zustand.audioCtx.close(); } catch (e) {} zustand.audioCtx = null; }
+    video.srcObject = null;
+  }
+
+  function fuelle(sel, liste, art, gewaehlt, mitAus) {
+    sel.innerHTML = '';
+    if (mitAus) { var o0 = document.createElement('option'); o0.value = '0'; o0.textContent = art === 'video' ? 'Keine Kamera (nur Mikro)' : 'Kein Ton senden'; sel.appendChild(o0); }
+    liste.forEach(function (d, i) {
+      var o = document.createElement('option'); o.value = d.deviceId; o.dataset.label = d.label || '';
+      o.textContent = d.label || ((art === 'video' ? 'Kamera ' : 'Mikrofon ') + (i + 1));
+      sel.appendChild(o);
+    });
+    if (gewaehlt) sel.value = gewaehlt;
+    sel.disabled = false;
+  }
+
+  async function starteVorschau(camId, micId) {
+    stopVorschau();
+    $('fehler-geraete').textContent = '';
+    var mitVideo = camId !== '0', mitAudio = micId !== '0';
+    if (!mitVideo && !mitAudio) { $('vorschau-box') ; return; }
+    var c = {
+      video: mitVideo ? (camId ? { deviceId: { exact: camId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }) : false,
+      audio: mitAudio ? (micId ? { deviceId: { exact: micId } } : true) : false
+    };
+    var s = await navigator.mediaDevices.getUserMedia(c);
+    zustand.stream = s;
+    var box = video.parentNode;
+    if (mitVideo) { video.srcObject = s; box.classList.add('aktiv'); try { await video.play(); } catch (e) {} }
+    else { box.classList.add('aktiv'); video.srcObject = null; }
+    if (mitAudio && s.getAudioTracks().length) pegelStart(s);
+    return s;
+  }
+
+  function pegelStart(s) {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var ctx = new AC(); zustand.audioCtx = ctx;
+      var src = ctx.createMediaStreamSource(s), an = ctx.createAnalyser();
+      an.fftSize = 512; src.connect(an);
+      var buf = new Float32Array(an.fftSize), bar = $('pegel'), glatt = 0;
+      var tick = function () {
+        an.getFloatTimeDomainData(buf);
+        var sum = 0; for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        var rms = Math.sqrt(sum / buf.length), db = 20 * Math.log10(rms + 1e-8);
+        var p = Math.max(0, Math.min(1, (db + 60) / 55));
+        glatt = Math.max(p, glatt * 0.9);
+        bar.style.width = (glatt * 100).toFixed(1) + '%';
+        zustand.pegel = glatt;
+        zustand.raf = requestAnimationFrame(tick);
+      };
+      if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+      tick();
+    } catch (e) {}
+  }
+
+  async function freigeben() {
+    var btn = $('freigeben'); btn.disabled = true;
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw { name: 'NoMedia' };
+      var startCam = ROLLE === 'host' ? '0' : '';
+      if (ROLLE === 'host') {
+        // Host: nur Mikro anfragen (Kamera ist in OBS belegt); Kamera bleibt waehlbar
+        await starteVorschau('0', '');
+      } else if (ROLLE === 'show') {
+        await starteVorschau('', '0');
+      } else {
+        await starteVorschau('', '');
+      }
+      var geraete = await navigator.mediaDevices.enumerateDevices();
+      var cams = geraete.filter(function (d) { return d.kind === 'videoinput'; });
+      var mics = geraete.filter(function (d) { return d.kind === 'audioinput' && d.deviceId !== 'communications'; });
+      var aktCam = '', aktMic = '';
+      if (zustand.stream) {
+        var vt = zustand.stream.getVideoTracks()[0], at = zustand.stream.getAudioTracks()[0];
+        if (vt && vt.getSettings) aktCam = vt.getSettings().deviceId || '';
+        if (at && at.getSettings) aktMic = at.getSettings().deviceId || '';
+      }
+      if (ROLLE === 'show') {
+        var obs = cams.filter(function (d) { return /obs/i.test(d.label); })[0];
+        fuelle(kameraEl, cams, 'video', obs ? obs.deviceId : aktCam, false);
+        fuelle(mikroEl, [], 'audio', '0', true); mikroEl.disabled = true;
+        if (obs && obs.deviceId !== aktCam) await starteVorschau(obs.deviceId, '0');
+      } else {
+        fuelle(kameraEl, cams, 'video', ROLLE === 'host' ? '0' : aktCam, ROLLE === 'host');
+        fuelle(mikroEl, mics, 'audio', aktMic, false);
+      }
+      if (ROLLE !== 'host' && !cams.length) $('fehler-geraete').textContent = 'Keine Kamera gefunden. Steck sie an und lade die Seite neu.';
+      zustand.freigegeben = true;
+    } catch (e) {
+      $('fehler-geraete').textContent = fehlerText(e);
+      btn.disabled = false;
+    }
+  }
+  $('freigeben').addEventListener('click', freigeben);
+  function wechsel() { starteVorschau(kameraEl.value, mikroEl.value).catch(function (e) { $('fehler-geraete').textContent = fehlerText(e); }); }
+  kameraEl.addEventListener('change', wechsel);
+  mikroEl.addEventListener('change', function () { if (ROLLE !== 'show') wechsel(); });
+
+  function label(sel) {
+    if (sel.value === '0') return '0';
+    var o = sel.options[sel.selectedIndex];
+    return o && o.dataset.label ? o.dataset.label : '';
+  }
+
+  /* ---------- Absenden ---------- */
+  $('einrichten').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var ok = pruefeName();
+    if (ROLLE === 'spieler' && !zustand.platz) { $('fehler-platz').textContent = 'Bitte wähle deinen Platz.'; ok = false; }
+    if (!zustand.freigegeben) { $('fehler-geraete').textContent = 'Bitte zuerst Kamera und Mikro freigeben und kurz prüfen, ob alles passt.'; ok = false; }
+    if (ROLLE === 'spieler' && !$('kopfhoerer').checked) { $('fehler-kopfhoerer').textContent = 'Bitte Kopfhörer aufsetzen und das Häkchen setzen.'; ok = false; } else $('fehler-kopfhoerer').textContent = '';
+    if (!ok) { $('fehler-los').textContent = 'Da fehlt noch etwas, schau oben bei den roten Hinweisen.'; return; }
+    $('fehler-los').textContent = '';
+    var name = nameSauber(nameEl.value);
+    try { if (ROLLE === 'spieler') localStorage.setItem('wlvj_name', name); } catch (e) {}
+    var url = W.pushUrl({ k: K, platz: zustand.platz, name: name, videoGeraet: label(kameraEl), audioGeraet: ROLLE === 'show' ? '0' : label(mikroEl), echo: ROLLE === 'show' ? true : $('echo').checked });
+    zustand.pushUrl = url;
+    stopVorschau(); // Kamera freigeben, bevor VDO.Ninja sie oeffnet
+    $('einrichten').hidden = true; $('live').hidden = false;
+    document.body.classList.add('ist-live');
+    var titel = ROLLE === 'host' ? 'Host · ' + name : ROLLE === 'show' ? 'Showbild wird gesendet' : 'Spieler ' + zustand.platz + ' · ' + name;
+    $('live-titel').textContent = titel;
+    $('live-unter').textContent = ROLLE === 'spieler' ? 'Du stehst jetzt automatisch in deiner Kachel im Overlay.' : ROLLE === 'host' ? 'Die Spieler hören dich jetzt. Kopfhörer auflassen.' : 'Die Spieler sehen jetzt das Overlay.';
+    document.title = titel + ' · Wer lacht, verliert';
+    $('vdo').src = url;
+    zustand.live = true;
+    chatStart();
+    window.scrollTo(0, 0);
+  });
+
+  /* ---------- Twitch-Chat im Live-Zustand (abschaltbar mit &chat=0) ---------- */
+  var CHAT_AN = Q.get('chat') !== '0';
+  var KANAL = 'green_cap_guy';
+  function chatUrl() {
+    var host = location.hostname || 'localhost';
+    var u = 'https://www.twitch.tv/embed/' + KANAL + '/chat?parent=' + encodeURIComponent(host) + '&darkpopout';
+    // lokal zusaetzlich localhost und 127.0.0.1 als parent erlauben (Twitch nimmt beide an)
+    if (host === 'localhost' || host === '127.0.0.1') u += '&parent=' + (host === 'localhost' ? '127.0.0.1' : 'localhost');
+    return u;
+  }
+  function chatStart() {
+    var k = $('chat-karte');
+    if (!CHAT_AN) { k.hidden = true; $('live-raster').classList.add('ohne-chat'); return; }
+    k.hidden = false; $('live-raster').classList.remove('ohne-chat');
+    var f = $('chat');
+    if (!f.getAttribute('src')) f.src = chatUrl();
+    zustand.chatUrl = chatUrl();
+  }
+  function chatStop() { var f = $('chat'); if (f) f.removeAttribute('src'); }
+  zustand.chatAn = CHAT_AN;
+
+  $('verlassen').addEventListener('click', function () {
+    var f = $('vdo');
+    try { f.contentWindow.postMessage({ close: true }, new URL(C.vdoBasis).origin); } catch (e) {}
+    chatStop();
+    setTimeout(function () { f.src = 'about:blank'; $('live').hidden = true; $('einrichten').hidden = false; document.body.classList.remove('ist-live'); zustand.live = false; zustand.freigegeben = false; $('vorschau').parentNode.classList.remove('aktiv'); $('freigeben').disabled = false; }, 150);
+  });
+  window.addEventListener('beforeunload', function (e) { if (zustand.live) { e.preventDefault(); e.returnValue = ''; } });
+
+  window.__joinReady = true;
+})();
