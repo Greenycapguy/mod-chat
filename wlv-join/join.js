@@ -172,7 +172,12 @@
         fuelle(mikroEl, [], 'audio', '0', true); mikroEl.disabled = true;
         if (obs && obs.deviceId !== aktCam) await starteVorschau(obs.deviceId, '0');
       } else {
-        fuelle(kameraEl, cams, 'video', ROLLE === 'host' ? '0' : aktCam, ROLLE === 'host');
+        // Host: wenn vorhanden automatisch "OBS Virtual Camera" (Showbild mit Overlay), sonst nur Mikro.
+        // Die echte Webcam bleibt so in OBS, es gibt keinen Konflikt.
+        var obsCam = ROLLE === 'host' ? cams.filter(function (d) { return /obs/i.test(d.label); })[0] : null;
+        fuelle(kameraEl, cams, 'video', ROLLE === 'host' ? (obsCam ? obsCam.deviceId : '0') : aktCam, ROLLE === 'host');
+        if (obsCam) await starteVorschau(obsCam.deviceId, aktMic);
+        zustand.hostKamera = ROLLE === 'host' ? (obsCam ? obsCam.label : '0') : null;
         fuelle(mikroEl, mics, 'audio', aktMic, false);
       }
       if (ROLLE !== 'host' && !cams.length) $('fehler-geraete').textContent = 'Keine Kamera gefunden. Steck sie an und lade die Seite neu.';
@@ -204,14 +209,14 @@
     $('fehler-los').textContent = '';
     var name = nameSauber(nameEl.value);
     try { if (ROLLE === 'spieler') localStorage.setItem('wlvj_name', name); } catch (e) {}
-    var url = W.pushUrl({ k: K, platz: zustand.platz, name: name, videoGeraet: label(kameraEl), audioGeraet: ROLLE === 'show' ? '0' : label(mikroEl), echo: ROLLE === 'show' ? true : $('echo').checked });
+    var url = W.pushUrl({ k: K, platz: zustand.platz, name: name, videoGeraet: label(kameraEl), audioGeraet: ROLLE === 'show' ? '0' : label(mikroEl), echo: ROLLE === 'show' ? true : $('echo').checked, hoeren: Q.get('hoeren') !== '0' });
     zustand.pushUrl = url;
     stopVorschau(); // Kamera freigeben, bevor VDO.Ninja sie oeffnet
     $('einrichten').hidden = true; $('live').hidden = false;
     document.body.classList.add('ist-live');
     var titel = ROLLE === 'host' ? 'Host · ' + name : ROLLE === 'show' ? 'Showbild wird gesendet' : 'Spieler ' + zustand.platz + ' · ' + name;
     $('live-titel').textContent = titel;
-    $('live-unter').textContent = ROLLE === 'spieler' ? 'Du stehst jetzt automatisch in deiner Kachel im Overlay.' : ROLLE === 'host' ? 'Die Spieler hören dich jetzt. Kopfhörer auflassen.' : 'Die Spieler sehen jetzt das Overlay.';
+    $('live-unter').textContent = ROLLE === 'spieler' ? 'Hier siehst und hörst du Alex und alle Mitspieler live. Deine Kamera ist klein in der Ecke.' : ROLLE === 'host' ? (label(kameraEl) === '0' ? 'Die Spieler hören dich jetzt (ohne Bild). Kopfhörer auflassen.' : 'Die Spieler sehen das Showbild und hören dich. Kopfhörer auflassen.') : 'Die Spieler sehen jetzt das Overlay.';
     document.title = titel + ' · Wer lacht, verliert';
     $('vdo').src = url;
     zustand.live = true;

@@ -23,12 +23,21 @@ Die Seite ist rein statisch (GitHub Pages). Bild und Ton laufen Peer-to-Peer üb
 
 ## Links (Beispiel mit Schlüssel `MeinGeheimerRaum7`)
 
-- Spieler 1: `https://greenycapguy.github.io/wlv-join/?k=MeinGeheimerRaum7&platz=1&fest=1` (Spieler 2–5 entsprechend)
-- Host (Alex): `https://greenycapguy.github.io/wlv-join/?k=MeinGeheimerRaum7&platz=host`
-- Showbild (optional, OBS-Virtuelle-Kamera an die Spieler): `…?k=MeinGeheimerRaum7&platz=show`
-- Alle Links auf einmal: `https://greenycapguy.github.io/wlv-join/links.html`
+- Spieler 1: `https://greenycapguy.github.io/mod-chat/wlv-join/?k=MeinGeheimerRaum7&platz=1&fest=1` (Spieler 2–5 entsprechend)
+- Host (Alex): `https://greenycapguy.github.io/mod-chat/wlv-join/?k=MeinGeheimerRaum7&platz=host`
+- Showbild (nur noch nötig, wenn der Host-Link ohne Bild laufen soll): `…?k=MeinGeheimerRaum7&platz=show`
+- Alle Links auf einmal: `https://greenycapguy.github.io/mod-chat/wlv-join/links.html`
 
-Parameter der Beitrittsseite: `k` = Raumschlüssel (6–40 Zeichen, A–Z, a–z, 0–9, - und _), `platz` = 1–5 | host | show, `fest=1` = Platz nicht änderbar, `name` = Name vorausfüllen, `spieler` = wie viele Plätze wählbar sind.
+## Wer sieht und hört wen (Raum)
+
+- Nach „Jetzt zuschalten“ sieht und hört jeder Spieler den Host und alle Mitspieler direkt über VDO.Ninja (Peer-to-Peer, kein Twitch-Delay). Die eigene Kamera läuft nur als kleine, stumme Vorschau in der Ecke (`&minipreview`), der eigene Ton wird nie abgespielt. Echo-Unterdrückung, Rauschfilter und automatische Lautstärke sind an (außer jemand nimmt das Häkchen bei „Echo-Unterdrückung“ raus).
+- Pro Mitspieler gibt es am Desktop einen Lautstärke-Regler (`&volumecontrol`, auf iPhone/iPad nicht verfügbar). Bedienelemente auf Deutsch (`&ln=de`), englische Kopfzeile ausgeblendet (`&hideheader`).
+- **Host (Alex):** Vor der Show in OBS „Virtuelle Kamera starten“, dann den Host-Link im Browser öffnen. Die Seite wählt automatisch „OBS Virtual Camera“ als Kamera und Alex' Mikro. Die Spieler sehen so live das komplette Showbild mit Overlay und hören ihn. Die echte Webcam bleibt in OBS (keine Sperre unter Windows). Gibt es keine virtuelle Kamera, geht der Host ohne Bild rein (nur Mikro).
+- Der Host-Stream läuft mit 1 Mbit/s an die Spieler (lesbare Fragen), Spieler untereinander mit 0,4 Mbit/s.
+- Ton im Stream: Das Overlay holt den Host nie (Standard `hostquelle=obs`) und spielt nur den Spieler-Ton ab. Der Host-Ton kommt wie immer direkt über das Mikro in OBS, also nicht doppelt.
+- Achtung Desktop-Audio: Der Host-Tab spielt die Spieler für Alex ab. Nimmt OBS „Desktop-Audio“ auf, wären die Spieler im Stream doppelt (Overlay + Tab). Dann entweder Desktop-Audio während der Show stumm schalten oder den Host-Link mit `&hoeren=0` öffnen und die Spieler über das Audio-Monitoring der Overlay-Quelle in OBS hören.
+
+Parameter der Beitrittsseite: `k` = Raumschlüssel (6–40 Zeichen, A–Z, a–z, 0–9, - und _), `platz` = 1–5 | host | show, `fest=1` = Platz nicht änderbar, `name` = Name vorausfüllen, `spieler` = wie viele Plätze wählbar sind, `hoeren=0` = diese Seite spielt keinen Ton der anderen ab (nur für den Host gedacht), `chat=0` = kein Twitch-Chat.
 
 ## Overlay-Adresse in OBS
 
@@ -76,8 +85,9 @@ Geprüft gegen docs.vdo.ninja und den aktuellen Quellcode (VDO.Ninja v31.x), Sta
 
 ## Bandbreite (Richtwerte bei 5 Spielern)
 
-- Pro Spieler Upload ca. 3–4 Mbit/s (2 Mbit/s an OBS und 4 × 0,4 Mbit/s an die Mitspieler), Download ca. 2–3 Mbit/s.
-- Bei Alex Download ca. 10–12 Mbit/s (5 Spieler in voller Qualität und der Host-Tab). Das optionale Showbild braucht zusätzlich etwa 1 Mbit/s Upload pro Spieler.
+- Pro Spieler Upload ca. 3,5–4 Mbit/s (2 Mbit/s an OBS, 0,4 Mbit/s an den Host-Tab, 4 × 0,4 Mbit/s an die Mitspieler), Download ca. 3 Mbit/s (Host-Showbild 1 Mbit/s + 4 × 0,4 Mbit/s).
+- Host-Tab bei Alex: Upload ca. 5 Mbit/s (Showbild 5 × 1 Mbit/s) zusätzlich zum Twitch-Upload. Wird das knapp, in gemeinsam.js `showRaumBitrate` auf 600 senken.
+- Bei Alex Download ca. 10–12 Mbit/s (5 Spieler in voller Qualität und der Host-Tab).
 
 ## Offen und noch nicht getestet
 

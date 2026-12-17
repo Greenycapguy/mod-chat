@@ -41,13 +41,23 @@
     p.push('push=' + enc(id.strom(o.platz)));
     p.push('label=' + enc((o.name || '').replace(/_/g, ' ')));
     p.push('autostart');                       // kein extra Start-Knopf
-    if (o.videoGeraet === '0') p.push('videodevice=0');      // nur Mikro (z. B. Host, Kamera laeuft schon in OBS)
-    else { p.push('webcam'); if (o.videoGeraet) p.push('videodevice=' + enc(o.videoGeraet)); }
+    p.push('webcam');                          // ohne &webcam bleibt VDO.Ninja bei "nur Mikro" am Auswahlbildschirm haengen
+    if (o.videoGeraet === '0') p.push('videodevice=0');      // nur Mikro (z. B. Host ohne Showbild)
+    else if (o.videoGeraet) p.push('videodevice=' + enc(o.videoGeraet));
+    if (o.hoeren === false) p.push('noaudio'); // &hoeren=0: diese Seite spielt keinen Ton der anderen ab
+    if (o.platz !== 'show') {
+      p.push('minipreview');                   // eigene Kamera nur klein, die anderen gross
+      p.push('volumecontrol');                 // Lautstaerke-Regler pro Mitspieler (nicht auf iPhone/iPad)
+    }
     if (o.audioGeraet === '0') p.push('audiodevice=0');
     else if (o.audioGeraet) p.push('audiodevice=' + enc(o.audioGeraet));
     p.push('quality=' + CONFIG.qualitaet);
     p.push('maxframerate=' + CONFIG.fps);
-    p.push('roombitrate=' + (o.platz === 'show' ? CONFIG.showRaumBitrate : CONFIG.raumBitrate));
+    // Host mit Showbild (OBS Virtual Camera) bekommt die hoehere Rate, damit Fragen fuer die Spieler lesbar sind
+    var showbild = o.platz === 'show' || (o.platz === 'host' && o.videoGeraet && o.videoGeraet !== '0');
+    p.push('roombitrate=' + (showbild ? CONFIG.showRaumBitrate : CONFIG.raumBitrate));
+    p.push('ln=de');                           // VDO.Ninja-Bedienelemente auf Deutsch
+    p.push('hideheader');                      // englische Raum-Kopfzeile ausblenden
     p.push('buffer=0');                        // die Mitspieler, die man selbst sieht/hoert, ohne Zusatzpuffer
     p.push('showlabels');                      // Namen unter den Mitspielern
     if (o.echo === false) { p.push('aec=0'); p.push('agc=0'); p.push('denoise=0'); } // nur mit Kopfhoerer: spart Audio-Verarbeitungszeit

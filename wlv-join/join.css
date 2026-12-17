@@ -129,6 +129,6 @@ body.ist-live .fuss{margin-top:10px}
   body.ist-live .logo{width:min(190px,52vw)}
   body.ist-live .kopf h1{font-size:32px}
   .live-raster{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-  .live-video .live-rahmen{height:46vh;min-height:260px;flex:none}
+  .live-video .live-rahmen{height:74vh;min-height:420px;flex:none}
   .chat-karte{height:78vh;min-height:460px}
 }
