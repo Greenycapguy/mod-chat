@@ -79,6 +79,7 @@
         <span><b>Ich trage Kopfhörer.</b> Ohne Kopfhörer hört man die anderen über dein Mikro im Stream (Echo).</span>
       </label>
       <span class="fehler" id="fehler-kopfhoerer" role="alert"></span>
+      <p class="lacher-info" id="lacher-info" hidden>😂 <b>Zeitlupen-Clips:</b> Wenn du lachst, schneidet diese Seite automatisch einen kurzen Clip (ca. 6 Sekunden) von deiner Kamera und schickt ihn direkt an Alex, damit er ihn später in Zeitlupe im Stream zeigen kann. Die Clips liegen nur in deinem Browser und bei Alex, nicht auf einem Server.</p>
       <label class="haken klein">
         <input type="checkbox" id="echo" checked>
         <span>Echo-Unterdrückung an (empfohlen). Nur ausschalten, wenn du sicher mit Kopfhörern spielst. Das spart ein paar Millisekunden.</span>
@@ -105,9 +106,20 @@
         <div class="live-leiste">
           <div class="live-punkt"></div>
           <div class="live-txt"><b id="live-titel">Du bist zugeschaltet</b><span id="live-unter">Alex sieht dich jetzt in seinem Overlay.</span></div>
+          <button type="button" class="knopf klein teilen-knopf" id="teilen" hidden>🖥 Bildschirm teilen</button>
           <button type="button" class="knopf klein" id="verlassen">Verlassen</button>
         </div>
         <div class="live-rahmen"><iframe id="vdo" title="Verbindung" allow="camera; microphone; autoplay; fullscreen; display-capture" allowfullscreen></iframe></div>
+        <section class="karte teilen-karte" id="teilen-karte" hidden aria-label="Teilen">
+          <div class="teilen-kopf"><b id="teilen-titel">🖥 Bildschirm teilen</b><span id="teilen-txt"></span></div>
+          <div class="teilen-rahmen"><iframe id="teilen-vdo" title="Teilen" allow="display-capture; autoplay; microphone; camera"></iframe></div>
+        </section>
+        <p class="lacher-status" id="lacher-status" hidden></p>
+        <section class="karte lacher-karte" id="lacher-karte" hidden aria-label="Lacher-Sammlung">
+          <div class="lacher-kopf"><b>😂 Lacher-Sammlung</b><span>Abspielen im Overlay per Stream Deck: „Letzter Lacher“ oder „Lacher Spieler 1–5“.</span></div>
+          <p class="lacher-leer" id="lacher-leer">Noch keine Lacher erkannt. Sobald ein Spieler lacht, taucht der Clip hier mit Uhrzeit und Vorschaubild auf.</p>
+          <ol class="lacher-liste" id="lacher-liste"></ol>
+        </section>
         <p class="live-hinweis">Oben siehst und hörst du Alex und alle Mitspieler live, deine eigene Kamera ist klein in der Ecke. Unten kannst du Mikro und Kamera stummschalten. Kopfhörer auflassen und den Tab offen lassen, bis Alex die Show beendet.</p>
       </div>
       <aside class="karte chat-karte" id="chat-karte" aria-label="Twitch-Chat">
@@ -126,6 +138,7 @@
 </main>
 
 <script src="gemeinsam.js"></script>
+<script src="lacher.js"></script>
 <script src="join.js"></script>
 </body>
 </html>

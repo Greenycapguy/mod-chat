@@ -9,6 +9,7 @@ Die Seite ist rein statisch (GitHub Pages). Bild und Ton laufen Peer-to-Peer üb
 | Datei | Wofür |
 | --- | --- |
 | index.html, join.css, join.js | Beitrittsseite (Spieler, Host, Showbild) |
+| lacher.js | Lacher-Erkennung, Ringpuffer und Clip-Übertragung (Spielerseite und Host-Seite) |
 | gemeinsam.js | Einstellungen und Berechnung der Raum- und Stream-IDs aus dem Raumschlüssel |
 | links.html | Link-Generator für Alex (Schlüssel eingeben, dann alle Links kopieren) |
 | modul/ | Overlay-Modul (wlv_join_modul.js/.css und fertiges einbau_snippet.html), wird ins OBS-Overlay eingebaut |
@@ -93,3 +94,23 @@ Geprüft gegen docs.vdo.ninja und den aktuellen Quellcode (VDO.Ninja v31.x), Sta
 
 - Echte Übertragung mit echten Kameras, echten Internetanschlüssen und in Alex' OBS 32 unter Windows: **noch nicht getestet**. Getestet ist nur auf dem Server (headless Chrome mit Fake-Kamera), dort auch eine echte VDO.Ninja-Verbindung über das Internet.
 - iPhone/Safari: Die Seite ist dafür gebaut, aber noch nicht auf echtem Gerät geprüft.
+
+
+## Lacher-Clips und Zeitlupe (seit 17.12. Teil der Seite, abschaltbar mit &lachen=0 / Overlay &zeitlupe=0)
+
+- **Erkennung auf der Spielerseite:** Jede Spielerseite analysiert die eigene Kamera mit MediaPipe Face Landmarker (Grinsen links/rechts, Mund offen, Augen zusammengekniffen, ca. 6 Bilder pro Sekunde) plus Mikropegel. Lach-Wert über 0,6 für mindestens 0,6 s → Clip. Danach 15 s Pause gegen Mehrfach-Clips. Es gibt nie ein automatisches OUT.
+- **Ringpuffer:** zwei MediaRecorder (je 8 s, um 4 s versetzt) auf derselben Kamera, 650 kbit/s. Ein Clip enthält ca. 4 s vor dem Lachbeginn bis 2 s danach (6–10 s, ca. 0,2–0,8 MB).
+- **Übertragung:** Über den VDO.Ninja-Datenkanal (Peer-to-Peer). Die Seite meldet „neuer Lacher“ (mit kleinem Vorschaubild) an alle, die sie empfangen. Das Overlay holt den Clip sofort in 24-KB-Stücken ab (ca. 1 Mbit/s, damit der Upload für das Livebild frei bleibt). Die Host-Seite holt nur auf Klick. Nach einem Overlay-Neuladen fragt das Overlay die Spielerseiten automatisch nach ihren Clips (die letzten 12 pro Spieler).
+- **Abruf:** Host-Seite zeigt die „Lacher-Sammlung“ (Spieler, Name, Uhrzeit, Vorschaubild, Ansehen in Zeitlupe, Herunterladen als .webm). Im Overlay per Streamer.bot: `{"wlv":"lacher"}` (letzter), `{"wlv":"lacher","spieler":2}`, `{"wlv":"lacher","spieler":2,"nr":1}`, `{"wlv":"lacher_stop"}`.
+- **Replay:** Vollbild-Ebene im Show-Branding („ZEITLUPE“ + pinkes „REPLAY“-Band, Spielerfarbe, 0,5×, Ton tiefer gepitcht), Rückspul-Sound aus Alex' Artlist-Abo, 2 s Anlauf + 2,5 s Lachen (ca. 9 s), danach automatisch zurück.
+- **Abschalten:** Spielerseite `&lachen=0`, Overlay `&zeitlupe=0`.
+- Die Spieler sehen vor dem Beitritt einen Hinweis, dass Lacher-Clips aufgenommen und an Alex geschickt werden.
+
+
+## Video zeigen, Bildschirm teilen und Bühne (17.12.)
+
+- **Host „🎬 Video zeigen“**: teilt einen Browser-Tab als eigenen Raum-Stream (Stream-ID wlv<h>video), nur Tab-Ton (systemAudio=exclude, kein Mikro, audiodevice=0), die eigene Host-Seite ist nicht auswählbar (selfBrowserSurface=exclude). Die Spieler sehen und hören es direkt, das Overlay legt es automatisch ins Videofenster von Runde 2/4.
+- **Spieler „🖥 Bildschirm teilen“** (nur Desktop-Browser mit getDisplayMedia): Stream wlv<h>p<N>s, gleiche Regeln. Erscheint im Overlay nur, wenn der Spieler auf der Bühne ist.
+- Jeder Teilnehmer schließt seinen eigenen Share-Stream per &exclude aus, der Share-Rahmen selbst empfängt nichts (&view=wlvniemand). Dadurch hört sich niemand doppelt.
+- **Bühne** (Overlay, Streamer.bot): {"wlv":"buehne","spieler":N} holt die Kamera von Spieler N ins Runde-2-Fenster (3:00-Timer), nochmal = aus; {"wlv":"buehne_aus"} beendet. Priorität im Fenster: Host-Video > Bildschirm des Bühnen-Spielers > Kamera des Bühnen-Spielers. Abschaltbar mit &buehne=0, Teilen-Knopf abschaltbar mit &teilen=0.
+- **Wachhund**: Die Seite fragt alle 4 s den VDO-Zustand ab. Hat ein verbundener Teilnehmer mit Kamera 14 s lang kein Videoelement, wird der VDO-Rahmen einmal neu geladen (höchstens 3-mal, mindestens 45 s Abstand).

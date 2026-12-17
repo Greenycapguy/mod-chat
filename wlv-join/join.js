@@ -70,6 +70,11 @@
     $('fehler-platz').textContent = '';
   }
 
+  /* ---------- Lacher-Clips (abschaltbar mit &lachen=0) ---------- */
+  var LACHEN_AN = Q.get('lachen') !== '0' && !!window.WLVLacher && !!window.MediaRecorder;
+  if (ROLLE === 'spieler' && LACHEN_AN) $('lacher-info').hidden = false;
+  var lacherSp = null, lacherEmpf = null;
+
   /* ---------- Geraete ---------- */
   var kameraEl = $('kamera'), mikroEl = $('mikro'), video = $('vorschau');
   if (ROLLE !== 'spieler') { $('kopfhoerer').checked = true; $('kopfhoerer').closest('label').hidden = true; }
@@ -219,8 +224,11 @@
     $('live-unter').textContent = ROLLE === 'spieler' ? 'Hier siehst und hörst du Alex und alle Mitspieler live. Deine Kamera ist klein in der Ecke.' : ROLLE === 'host' ? (label(kameraEl) === '0' ? 'Die Spieler hören dich jetzt (ohne Bild). Kopfhörer auflassen.' : 'Die Spieler sehen das Showbild und hören dich. Kopfhörer auflassen.') : 'Die Spieler sehen jetzt das Overlay.';
     document.title = titel + ' · Wer lacht, verliert';
     $('vdo').src = url;
-    zustand.live = true;
+    zustand.live = true; zustand.liveSeit = Date.now();
+    wachhundStart();
     chatStart();
+    lacherStart(name);
+    teilenBereit(name);
     window.scrollTo(0, 0);
   });
 
@@ -249,9 +257,143 @@
     var f = $('vdo');
     try { f.contentWindow.postMessage({ close: true }, new URL(C.vdoBasis).origin); } catch (e) {}
     chatStop();
+    lacherStop();
+    teilenStop();
+    wachhundStop();
     setTimeout(function () { f.src = 'about:blank'; $('live').hidden = true; $('einrichten').hidden = false; document.body.classList.remove('ist-live'); zustand.live = false; zustand.freigegeben = false; $('vorschau').parentNode.classList.remove('aktiv'); $('freigeben').disabled = false; }, 150);
   });
   window.addEventListener('beforeunload', function (e) { if (zustand.live) { e.preventDefault(); e.returnValue = ''; } });
+
+  /* ---------- Lacher: Spieler nimmt auf, Host sieht die Sammlung ---------- */
+  var VDO_ORIGIN = new URL(C.vdoBasis).origin;
+  function anVdo(msg) { try { $('vdo').contentWindow.postMessage(msg, VDO_ORIGIN); } catch (e) {} }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== VDO_ORIGIN || !e.data || typeof e.data !== 'object' || e.source !== $('vdo').contentWindow) return;
+    if (e.data.detailedState) { wachhundPruefe(e.data.detailedState); return; }
+    var d = e.data.dataReceived; if (!d) return;
+    if (lacherSp) lacherSp.daten(d, e.data.UUID);
+    if (lacherEmpf) lacherEmpf.daten(d, e.data.UUID, null);
+  });
+  /* ---------- Wachhund: verbundener Teilnehmer ohne Bild -> VDO-Rahmen einmal neu laden ---------- */
+  var wh = { timer: null, fehlt: {}, reloads: 0, letzter: 0, log: [] };
+  zustand.wachhund = wh;
+  function wachhundStart() {
+    clearInterval(wh.timer); wh.fehlt = {};
+    wh.timer = setInterval(function () { if (zustand.live) anVdo({ getDetailedState: true }); }, 4000);
+  }
+  function wachhundStop() { clearInterval(wh.timer); wh.timer = null; }
+  function wachhundPruefe(st) {
+    var jetzt = Date.now(), hart = false; wh.analyse = { zeit: jetzt, soll: 0, da: 0 };
+    Object.keys(st || {}).forEach(function (sid) {
+      var it = st[sid]; if (!it || it.localStream !== false) return;
+      var info = it.miscellaneous || {};
+      var sollBild = info.video_init_width > 0 && !it.videoMuted && !info.video_muted_init;
+      var hatBild = it.videoVolume !== undefined;
+      if (sollBild) wh.analyse.soll++; if (sollBild && hatBild) wh.analyse.da++;
+      if (sollBild && !hatBild) { if (!wh.fehlt[sid]) wh.fehlt[sid] = jetzt; else if (jetzt - wh.fehlt[sid] > 14000) hart = sid; }
+      else delete wh.fehlt[sid];
+    });
+    if (hart && wh.reloads < 3 && jetzt - wh.letzter > 45000 && jetzt - (zustand.liveSeit || 0) > 15000) {
+      wh.reloads++; wh.letzter = jetzt; wh.fehlt = {};
+      wh.log.push({ zeit: jetzt, sid: hart });
+      try { console.info('[WLV] Teilnehmer ohne Bild (' + hart + '), lade Video neu'); } catch (e) {}
+      var f = $('vdo'), u = zustand.pushUrl; f.src = 'about:blank';
+      setTimeout(function () { if (zustand.live) f.src = u; }, 400);
+    }
+  }
+  function lacherStart(name) {
+    if (!LACHEN_AN) return;
+    if (ROLLE === 'spieler') {
+      // kurz warten, bis VDO.Ninja die Kamera geoeffnet hat; danach eine zweite Aufnahme derselben Kamera fuer den Ringpuffer
+      setTimeout(function () {
+        if (!zustand.live) return;
+        lacherSp = window.WLVLacher.Spieler({
+          post: anVdo, platz: zustand.platz, name: name, kamera: kameraEl.value, mikro: mikroEl.value,
+          onStatus: function (z) {
+            var el = $('lacher-status'); el.hidden = false;
+            el.innerHTML = z.status === 'an' ? '😂 <b>Zeitlupen-Clips an</b>' + (z.clips.length ? ' · ' + z.clips.length + ' Lacher gespeichert' : '') : z.status === 'aus' ? '😂 Zeitlupen-Clips aus' + (z.fehler ? ': ' + z.fehler : '') : '😂 Zeitlupen-Clips starten …';
+          }
+        });
+        zustand.lacher = lacherSp;
+      }, 6000);
+    } else if (ROLLE === 'host') {
+      $('lacher-karte').hidden = false;
+      lacherEmpf = window.WLVLacher.Empfaenger({
+        autoHolen: false,
+        anfragen: function (q, uuid, msg) { anVdo({ sendData: msg, UUID: uuid, type: 'rpcs' }); },
+        onNeu: lacherZeile, onFortschritt: lacherFortschritt, onClip: lacherFertig
+      });
+      zustand.lacherEmpf = lacherEmpf;
+    }
+  }
+  function lacherStop() { if (lacherSp) { lacherSp.stop(); lacherSp = null; } $('lacher-status').hidden = true; }
+  function zweistellig(n) { return (n < 10 ? '0' : '') + n; }
+  function uhrzeit(ms) { var d = new Date(ms); return zweistellig(d.getHours()) + ':' + zweistellig(d.getMinutes()) + ':' + zweistellig(d.getSeconds()); }
+  function esc(t) { return String(t || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function lacherZeile(c) {
+    $('lacher-leer').hidden = true;
+    var m = c.meta, li = document.createElement('li'); li.id = 'lacher-' + m.id;
+    li.style.setProperty('--c', FARBEN[(parseInt(m.platz, 10) || 1) - 1] || '#ffd75a');
+    li.innerHTML = '<img alt="" src="' + (/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(m.bild || '') ? m.bild : '') + '"><div class="info"><b>Spieler ' + esc(m.platz) + ' · ' + esc(m.name) + '</b><small>Lacher ' + (m.nr | 0) + ' · ' + uhrzeit(m.zeit) + ' Uhr</small><div class="knoepfe"><button type="button" data-a="sehen">Ansehen</button><button type="button" data-a="laden">Herunterladen</button></div></div>';
+    li.querySelector('[data-a=sehen]').onclick = function () { c.wunsch = 'sehen'; if (c.blob) lacherFertig(c); else { this.textContent = 'Lädt …'; lacherEmpf.hol(m.id); } };
+    li.querySelector('[data-a=laden]').onclick = function () { c.wunsch = 'laden'; if (c.blob) lacherFertig(c); else { this.textContent = 'Lädt …'; lacherEmpf.hol(m.id); } };
+    $('lacher-liste').insertBefore(li, $('lacher-liste').firstChild);
+  }
+  function lacherFortschritt(c) {
+    var li = $('lacher-' + c.meta.id); if (!li || !c.n) return;
+    var b = li.querySelector('[data-a=' + (c.wunsch || 'sehen') + ']'); if (b) b.textContent = Math.round(100 * c.anz / c.n) + ' %';
+  }
+  function lacherFertig(c) {
+    var li = $('lacher-' + c.meta.id);
+    if (li) { li.querySelector('[data-a=sehen]').textContent = 'Ansehen'; li.querySelector('[data-a=laden]').textContent = 'Herunterladen'; }
+    if (c.wunsch === 'laden') {
+      var a = document.createElement('a'); a.href = c.url;
+      a.download = 'Lacher_Spieler' + c.meta.platz + '_' + String(c.meta.name || '').replace(/[^A-Za-z0-9ÄÖÜäöüß_-]+/g, '_') + '_' + uhrzeit(c.meta.zeit).replace(/:/g, '-') + '.webm';
+      document.body.appendChild(a); a.click(); a.remove();
+    } else if (c.wunsch === 'sehen') {
+      var m = document.createElement('div'); m.className = 'lacher-modal';
+      m.innerHTML = '<div class="box"><video controls autoplay playsinline></video><div class="zeile"><span>Spieler ' + esc(c.meta.platz) + ' · ' + esc(c.meta.name) + ' · Zeitlupe 0,5×</span><button type="button" class="knopf klein">Schließen</button></div></div>';
+      var v = m.querySelector('video'); v.src = c.url; v.preservesPitch = false; v.playbackRate = 0.5;
+      v.addEventListener('loadedmetadata', function () { try { v.currentTime = Math.max(0, (c.meta.offset || 0) - 3); } catch (e) {} v.playbackRate = 0.5; });
+      m.querySelector('button').onclick = function () { m.remove(); };
+      m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });
+      document.body.appendChild(m);
+    }
+    c.wunsch = null;
+  }
+
+  /* ---------- Bildschirm (Spieler) bzw. Video (Host) teilen ----------
+     Eigener Stream im Raum: Mitspieler sehen und hoeren ihn, das Overlay legt ihn ins Videofenster (Runde 2/4).
+     Nur Tab-/Fensterton, kein Systemton (keine Rueckkopplung der Mitspieler-Stimmen). */
+  var teilenAn = false, teilenName = '';
+  function teilenBereit(name) {
+    teilenName = name;
+    var kann = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    if (ROLLE === 'show' || !kann || Q.get('teilen') === '0') { $('teilen').hidden = true; return; }
+    $('teilen').hidden = false;
+    $('teilen').textContent = ROLLE === 'host' ? '🎬 Video zeigen' : '🖥 Bildschirm teilen';
+  }
+  $('teilen').addEventListener('click', function () { if (teilenAn) teilenStop(); else teilenStart(); });
+  function teilenStart() {
+    teilenAn = true;
+    var host = ROLLE === 'host';
+    $('teilen-titel').textContent = host ? '🎬 Video zeigen' : '🖥 Bildschirm teilen';
+    $('teilen-txt').textContent = host
+      ? 'Öffne dein Video in einem eigenen Chrome- oder Edge-Tab. Klick dann hier unten auf „Bildschirm teilen“, wähl den Tab aus und lass „Tab-Audio teilen“ angehakt. Die Spieler sehen und hören das Video, im Overlay läuft es im Videofenster von Runde 2/4.'
+      : 'Öffne dein Video in einem eigenen Tab. Klick dann hier unten auf „Bildschirm teilen“, wähl den Tab aus und lass „Tab-Audio teilen“ angehakt. Alex zeigt es dann groß im Stream.';
+    $('teilen-vdo').src = W.teilenUrl({ k: K, platz: host ? 'video' : 's' + zustand.platz, name: teilenName });
+    zustand.teilenUrl = $('teilen-vdo').src;
+    $('teilen-karte').hidden = false;
+    $('teilen').textContent = '■ Teilen beenden'; $('teilen').classList.add('aktiv');
+  }
+  function teilenStop() {
+    if (!teilenAn) return; teilenAn = false;
+    var f = $('teilen-vdo');
+    try { f.contentWindow.postMessage({ close: true }, new URL(C.vdoBasis).origin); } catch (e) {}
+    setTimeout(function () { f.src = 'about:blank'; }, 150);
+    $('teilen-karte').hidden = true; $('teilen').classList.remove('aktiv');
+    $('teilen').textContent = ROLLE === 'host' ? '🎬 Video zeigen' : '🖥 Bildschirm teilen';
+  }
 
   window.__joinReady = true;
 })();

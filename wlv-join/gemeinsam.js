@@ -8,7 +8,8 @@
     qualitaet: 1,        // 0 = 1080p, 1 = 720p (Standard, reicht fuer die Kacheln und das Intro-Close-up), 2 = 360p
     fps: 30,             // Bilder pro Sekunde
     raumBitrate: 400,    // kbps, mit denen sich die Spieler GEGENSEITIG sehen (spart Upload; OBS fordert separat volle Qualitaet an)
-    showRaumBitrate: 1000 // kbps fuer das optionale Showbild (OBS-Virtuelle-Kamera), damit Texte fuer die Spieler lesbar sind
+    showRaumBitrate: 1000, // kbps fuer das Showbild (OBS-Virtuelle-Kamera), damit Texte fuer die Spieler lesbar sind
+    teilenRaumBitrate: 600 // kbps fuer geteilte Videos/Bildschirme an die Mitspieler (das Overlay holt sich separat volle Qualitaet)
   };
 
   /* Muss Zeichen fuer Zeichen identisch mit wlvjIds() im Overlay-Modul sein. */
@@ -25,6 +26,8 @@
       strom: function (platz) {
         if (platz === 'host') return 'wlv' + h + 'host';
         if (platz === 'show') return 'wlv' + h + 'show';
+        if (platz === 'video') return 'wlv' + h + 'video';              // Host teilt ein Video (Runde 2/4)
+        if (/^s\d$/.test(platz)) return 'wlv' + h + 'p' + platz.slice(1) + 's'; // Spieler teilt Bildschirm
         return 'wlv' + h + 'p' + parseInt(platz, 10);
       }
     };
@@ -60,7 +63,34 @@
     p.push('hideheader');                      // englische Raum-Kopfzeile ausblenden
     p.push('buffer=0');                        // die Mitspieler, die man selbst sieht/hoert, ohne Zusatzpuffer
     p.push('showlabels');                      // Namen unter den Mitspielern
+    // eigenes geteiltes Video/Bildschirm nicht nochmal abspielen (sonst Doppelton)
+    if (o.platz === 'host') p.push('exclude=' + enc(id.strom('video')));
+    else if (/^\d+$/.test(String(o.platz))) p.push('exclude=' + enc(id.strom('s' + o.platz)));
     if (o.echo === false) { p.push('aec=0'); p.push('agc=0'); p.push('denoise=0'); } // nur mit Kopfhoerer: spart Audio-Verarbeitungszeit
+    return CONFIG.vdoBasis + '?' + p.join('&');
+  }
+
+  /* Teilen-Link: Video (Host, platz 'video') oder Bildschirm (Spieler, platz 's1'..'s5') als eigener Stream im Raum.
+     Nur Tab/Fenster mit deren Ton, KEIN Systemton (sonst liefen die Stimmen der Mitspieler zurueck in den Raum),
+     kein Mikro (das laeuft schon ueber den Haupt-Stream), und dieser Stream empfaengt selbst nichts. */
+  function teilenUrl(o) {
+    var id = ids(o.k), p = [];
+    p.push('room=' + enc(id.raum));
+    p.push('password=' + enc(o.k));
+    p.push('push=' + enc(id.strom(o.platz)));
+    p.push('label=' + enc(((o.name || '') + (o.platz === 'video' ? ' · Video' : ' · Bildschirm')).replace(/_/g, ' ')));
+    p.push('screenshare');
+    p.push('audiodevice=0');
+    p.push('systemaudio=exclude');
+    p.push('selfbrowsersurface=exclude');
+    p.push('displaysurface=browser');
+    p.push('view=' + enc('wlv' + 'niemand'));  // nichts empfangen
+    p.push('quality=1');
+    p.push('maxframerate=30');
+    p.push('roombitrate=' + CONFIG.teilenRaumBitrate);
+    p.push('ln=de');
+    p.push('hideheader');
+    p.push('cleanish');
     return CONFIG.vdoBasis + '?' + p.join('&');
   }
 
@@ -83,5 +113,5 @@
   }
 
   window.WLVJ_CONFIG = CONFIG;
-  window.WLVJ = { fnv: fnv, ids: ids, schluesselOk: schluesselOk, pushUrl: pushUrl, viewUrl: viewUrl, zufallsSchluessel: zufallsSchluessel };
+  window.WLVJ = { fnv: fnv, ids: ids, schluesselOk: schluesselOk, pushUrl: pushUrl, teilenUrl: teilenUrl, viewUrl: viewUrl, zufallsSchluessel: zufallsSchluessel };
 })();
