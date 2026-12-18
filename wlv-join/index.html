@@ -74,6 +74,13 @@
       </div>
       <span class="fehler" id="fehler-geraete" role="alert"></span>
 
+      <label class="feld" id="kanal-feld" hidden>
+        <span class="feld-titel">Dein Twitch-Kanal <small>(freiwillig)</small></span>
+        <input id="kanal" type="text" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. kevin_tv">
+        <span class="feld-hinweis">Wenn du selbst streamst: Trag deinen Twitch-Kanal ein, dann siehst du rechts neben dem Chat von Green_Cap_Guy auch deinen eigenen Chat.</span>
+        <span class="fehler" id="fehler-kanal" role="alert"></span>
+      </label>
+
       <label class="haken">
         <input type="checkbox" id="kopfhoerer">
         <span><b>Ich trage Kopfhörer.</b> Ohne Kopfhörer hört man die anderen über dein Mikro im Stream (Echo).</span>
@@ -106,9 +113,11 @@
         <div class="live-leiste">
           <div class="live-punkt"></div>
           <div class="live-txt"><b id="live-titel">Du bist zugeschaltet</b><span id="live-unter">Alex sieht dich jetzt in seinem Overlay.</span></div>
+          <button type="button" class="knopf klein mikro-knopf" id="showmikro" hidden aria-pressed="false">🎙 Show-Mikro: An</button>
           <button type="button" class="knopf klein teilen-knopf" id="teilen" hidden>🖥 Bildschirm teilen</button>
           <button type="button" class="knopf klein" id="verlassen">Verlassen</button>
         </div>
+        <div class="out-banner" id="out-banner" role="status" aria-live="polite" hidden></div>
         <div class="live-rahmen"><iframe id="vdo" title="Verbindung" allow="camera; microphone; autoplay; fullscreen; display-capture" allowfullscreen></iframe></div>
         <section class="karte teilen-karte" id="teilen-karte" hidden aria-label="Teilen">
           <div class="teilen-kopf"><b id="teilen-titel">🖥 Bildschirm teilen</b><span id="teilen-txt"></span></div>
@@ -128,7 +137,19 @@
           <div class="chat-titel"><b>Twitch-Chat</b><span>twitch.tv/green_cap_guy</span></div>
           <a class="chat-popout" id="chat-popout" href="https://www.twitch.tv/popout/green_cap_guy/chat?darkpopout" target="_blank" rel="noopener">In neuem Fenster</a>
         </div>
-        <div class="chat-rahmen"><iframe id="chat" title="Twitch-Chat von Green_Cap_Guy"></iframe></div>
+        <div class="chat-tabs" id="chat-tabs" role="tablist" aria-label="Chat auswählen" hidden>
+          <button type="button" class="chat-tab" id="chat-tab-mein" role="tab" aria-selected="false" aria-controls="chat-mein">Mein Chat</button>
+          <button type="button" class="chat-tab" id="chat-tab-gcg" role="tab" aria-selected="true" aria-controls="chat">Green_Cap_Guy</button>
+        </div>
+        <div class="chat-kanal" id="chat-kanal" hidden>
+          <button type="button" class="chat-aendern" id="chat-aendern">✎ Eigenen Kanal ändern</button>
+          <form class="chat-kanal-form" id="chat-kanal-form" hidden>
+            <input id="chat-kanal-eingabe" type="text" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dein Twitch-Kanal (leer = keiner)" aria-label="Dein Twitch-Kanal">
+            <button type="submit" class="chat-aendern ok">OK</button>
+          </form>
+          <span class="fehler" id="fehler-chat-kanal" role="alert"></span>
+        </div>
+        <div class="chat-rahmen"><iframe id="chat" title="Twitch-Chat von Green_Cap_Guy"></iframe><iframe id="chat-mein" title="Mein Twitch-Chat" hidden></iframe></div>
         <p class="chat-hinweis">Mitlesen geht ohne Anmeldung. Zum Mitschreiben meldest du dich direkt im Chat bei Twitch an.</p>
       </aside>
     </div>

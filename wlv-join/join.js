@@ -229,28 +229,107 @@
     chatStart();
     lacherStart(name);
     teilenBereit(name);
+    mikroBereit(); mikroReset();
     window.scrollTo(0, 0);
   });
 
-  /* ---------- Twitch-Chat im Live-Zustand (abschaltbar mit &chat=0) ---------- */
+  /* ---------- Twitch-Chat im Live-Zustand (abschaltbar mit &chat=0) ----------
+     Spieler koennen optional ihren eigenen Twitch-Kanal angeben und im Chat-Panel zwischen
+     "Mein Chat" und "Green_Cap_Guy" umschalten. Jeder Chat hat sein eigenes iframe und wird
+     nur per hidden umgeschaltet (laedt beim ersten Oeffnen), damit kein Verlauf verloren geht. */
   var CHAT_AN = Q.get('chat') !== '0';
   var KANAL = 'green_cap_guy';
-  function chatUrl() {
+  function chatUrl(kanal) {
+    kanal = kanal || KANAL;
     var host = location.hostname || 'localhost';
-    var u = 'https://www.twitch.tv/embed/' + KANAL + '/chat?parent=' + encodeURIComponent(host) + '&darkpopout';
+    var u = 'https://www.twitch.tv/embed/' + encodeURIComponent(kanal) + '/chat?parent=' + encodeURIComponent(host) + '&darkpopout';
     // lokal zusaetzlich localhost und 127.0.0.1 als parent erlauben (Twitch nimmt beide an)
     if (host === 'localhost' || host === '127.0.0.1') u += '&parent=' + (host === 'localhost' ? '127.0.0.1' : 'localhost');
     return u;
   }
+  function kanalSauber(v) {
+    v = String(v || '').trim().toLowerCase();
+    var m = /twitch\.tv\/(?:popout\/)?([a-z0-9_]+)/.exec(v);
+    if (m) v = m[1];
+    v = v.replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
+    return v.length >= 3 && v.length <= 25 ? v : '';
+  }
+  var MEIN_KANAL = '', chatTab = 'gcg', chatGeladen = { gcg: false, mein: false };
+  zustand.chat = { tab: function () { return chatTab; }, kanal: function () { return MEIN_KANAL; }, geladen: chatGeladen };
+  if (ROLLE === 'spieler') {
+    var kUrl = Q.get('kanal'), kGes = '';
+    try { kGes = localStorage.getItem('wlvj_kanal') || ''; } catch (e) {}
+    MEIN_KANAL = kanalSauber(kUrl != null ? kUrl : kGes);
+    if (MEIN_KANAL === KANAL) MEIN_KANAL = '';
+    $('kanal-feld').hidden = false;
+    $('kanal').value = MEIN_KANAL;
+    $('kanal').addEventListener('input', function () {
+      var roh = $('kanal').value.trim();
+      $('fehler-kanal').textContent = roh && !kanalSauber(roh) ? 'Das sieht nicht nach einem Twitch-Kanal aus (3 bis 25 Zeichen: Buchstaben, Zahlen, _).' : '';
+    });
+  }
+  function kanalSetzen(neu, speichern) {
+    neu = kanalSauber(neu); if (neu === KANAL) neu = '';
+    if (neu === MEIN_KANAL) return;
+    MEIN_KANAL = neu;
+    if (speichern) { try { if (neu) localStorage.setItem('wlvj_kanal', neu); else localStorage.removeItem('wlvj_kanal'); } catch (e) {} }
+    var f = $('chat-mein'); f.removeAttribute('src'); chatGeladen.mein = false;
+    if (!MEIN_KANAL && chatTab === 'mein') chatTab = 'gcg';
+    if (zustand.live) chatAnsicht();
+  }
+  function chatLaden(tab) {
+    if (tab === 'mein') { if (!MEIN_KANAL) return; var f = $('chat-mein'); if (!chatGeladen.mein) { f.src = chatUrl(MEIN_KANAL); chatGeladen.mein = true; } }
+    else { var g = $('chat'); if (!chatGeladen.gcg) { g.src = chatUrl(KANAL); chatGeladen.gcg = true; } }
+  }
+  function chatAnsicht() {
+    var spielerTabs = ROLLE === 'spieler';
+    if (chatTab === 'mein' && !MEIN_KANAL) chatTab = 'gcg';
+    $('chat-tabs').hidden = !spielerTabs || !MEIN_KANAL;
+    $('chat-kanal').hidden = !spielerTabs;
+    $('chat-tab-mein').setAttribute('aria-selected', chatTab === 'mein' ? 'true' : 'false');
+    $('chat-tab-gcg').setAttribute('aria-selected', chatTab === 'gcg' ? 'true' : 'false');
+    $('chat-tab-mein').textContent = MEIN_KANAL ? 'Mein Chat · ' + MEIN_KANAL : 'Mein Chat';
+    $('chat-aendern').textContent = MEIN_KANAL ? '✎ Eigenen Kanal ändern (' + MEIN_KANAL + ')' : '✎ Eigenen Twitch-Kanal eintragen';
+    chatLaden(chatTab);
+    $('chat').hidden = chatTab !== 'gcg';
+    $('chat-mein').hidden = chatTab !== 'mein';
+    var k = chatTab === 'mein' ? MEIN_KANAL : KANAL;
+    $('chat-popout').href = 'https://www.twitch.tv/popout/' + k + '/chat?darkpopout';
+    document.querySelector('.chat-titel span').textContent = 'twitch.tv/' + k;
+  }
+  function chatWechsel(tab) { chatTab = tab; chatAnsicht(); }
+  $('chat-tab-mein').addEventListener('click', function () { chatWechsel('mein'); });
+  $('chat-tab-gcg').addEventListener('click', function () { chatWechsel('gcg'); });
+  $('chat-aendern').addEventListener('click', function () {
+    var f = $('chat-kanal-form'); f.hidden = !f.hidden;
+    if (!f.hidden) { $('chat-kanal-eingabe').value = MEIN_KANAL; $('chat-kanal-eingabe').focus(); }
+  });
+  $('chat-kanal-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var roh = $('chat-kanal-eingabe').value.trim();
+    if (roh && !kanalSauber(roh)) { $('fehler-chat-kanal').textContent = 'Das sieht nicht nach einem Twitch-Kanal aus.'; return; }
+    $('fehler-chat-kanal').textContent = '';
+    var vorher = MEIN_KANAL;
+    kanalSetzen(roh, true);
+    if (MEIN_KANAL && MEIN_KANAL !== vorher) chatTab = 'mein';
+    chatAnsicht();
+    $('chat-kanal-form').hidden = true;
+  });
   function chatStart() {
     var k = $('chat-karte');
     if (!CHAT_AN) { k.hidden = true; $('live-raster').classList.add('ohne-chat'); return; }
     k.hidden = false; $('live-raster').classList.remove('ohne-chat');
-    var f = $('chat');
-    if (!f.getAttribute('src')) f.src = chatUrl();
-    zustand.chatUrl = chatUrl();
+    if (ROLLE === 'spieler') {
+      var roh = $('kanal').value.trim();
+      MEIN_KANAL = kanalSauber(roh); if (MEIN_KANAL === KANAL) MEIN_KANAL = '';
+      if (MEIN_KANAL) { try { localStorage.setItem('wlvj_kanal', MEIN_KANAL); } catch (e) {} }
+      if (!roh) { try { localStorage.removeItem('wlvj_kanal'); } catch (e) {} }
+      chatTab = MEIN_KANAL ? 'mein' : 'gcg';
+    }
+    chatAnsicht();
+    zustand.chatUrl = chatUrl(chatTab === 'mein' ? MEIN_KANAL : KANAL);
   }
-  function chatStop() { var f = $('chat'); if (f) f.removeAttribute('src'); }
+  function chatStop() { ['chat', 'chat-mein'].forEach(function (id) { var f = $(id); if (f) f.removeAttribute('src'); }); chatGeladen.gcg = false; chatGeladen.mein = false; }
   zustand.chatAn = CHAT_AN;
 
   $('verlassen').addEventListener('click', function () {
@@ -260,6 +339,7 @@
     lacherStop();
     teilenStop();
     wachhundStop();
+    mikroReset();
     setTimeout(function () { f.src = 'about:blank'; $('live').hidden = true; $('einrichten').hidden = false; document.body.classList.remove('ist-live'); zustand.live = false; zustand.freigegeben = false; $('vorschau').parentNode.classList.remove('aktiv'); $('freigeben').disabled = false; }, 150);
   });
   window.addEventListener('beforeunload', function (e) { if (zustand.live) { e.preventDefault(); e.returnValue = ''; } });
@@ -270,7 +350,10 @@
   window.addEventListener('message', function (e) {
     if (e.origin !== VDO_ORIGIN || !e.data || typeof e.data !== 'object' || e.source !== $('vdo').contentWindow) return;
     if (e.data.detailedState) { wachhundPruefe(e.data.detailedState); return; }
+    if (e.data.action === 'mic-mute-state') { mikroVdoGemeldet(!!e.data.value); return; }
     var d = e.data.dataReceived; if (!d) return;
+    if (d.pipe && typeof d.pipe === 'object') d = d.pipe;
+    if (typeof d.wlv_status === 'string') { statusVomOverlay(d.wlv_status); return; }
     if (lacherSp) lacherSp.daten(d, e.data.UUID);
     if (lacherEmpf) lacherEmpf.daten(d, e.data.UUID, null);
   });
@@ -361,6 +444,58 @@
     }
     c.wunsch = null;
   }
+
+  /* ---------- Show-Mikro: automatischer OUT-/Talkrunden-Modus + eigener Knopf ----------
+     Das Overlay schickt per VDO-Datenkanal { wlv_status: 'out_runde' | 'out_talk' | 'aktiv' }.
+     out_runde: Mikro NUR im Show-Raum stumm (VDO { mic: false }); Kamera und das Mikro fuer den eigenen Stream/OBS bleiben unberuehrt.
+     out_talk / aktiv: wieder frei, ausser der Spieler hat selbst "Nur mein Chat" gewaehlt. */
+  var mikro = { status: 'aktiv', manuell: false, gesendet: null, vdo: null };
+  zustand.mikro = mikro;
+  function mikroBereit() { if (ROLLE === 'spieler') $('showmikro').hidden = false; }
+  function mikroSollStumm() { return mikro.status === 'out_runde' || mikro.manuell; }
+  function mikroAnwenden(erzwingen) {
+    var stumm = mikroSollStumm();
+    if (erzwingen || mikro.gesendet !== stumm) { anVdo({ mic: !stumm }); mikro.gesendet = stumm; }
+    mikroAnzeige();
+  }
+  function mikroAnzeige() {
+    var b = $('showmikro'), ban = $('out-banner');
+    if (ROLLE !== 'spieler') return;
+    var runde = mikro.status === 'out_runde';
+    b.disabled = runde;
+    b.classList.toggle('gesperrt', runde);
+    b.classList.toggle('stumm', !runde && mikro.manuell);
+    b.setAttribute('aria-pressed', mikroSollStumm() ? 'true' : 'false');
+    b.textContent = runde ? '🔇 In der Show stumm (Runde läuft)' : mikro.manuell ? '🔇 Nur mein Chat' : '🎙 Show-Mikro: An';
+    b.title = runde ? 'Während die Runde läuft, bist du in der Show stumm. Dein Mikro für deinen eigenen Stream/OBS läuft normal weiter.' : 'Schaltet dein Mikro nur für die Show. Dein eigener Stream/OBS ist davon nicht betroffen.';
+    ban.className = 'out-banner';
+    if (runde) {
+      ban.hidden = false; ban.classList.add('out');
+      ban.innerHTML = '<b>🔇 OUT · In der Show stumm – dein Mikro für deinen Chat bleibt frei</b><small>Deine Kamera läuft weiter. In der nächsten Talkrunde bist du in der Show automatisch wieder zu hören.</small>';
+    } else if (mikro.status === 'out_talk') {
+      ban.hidden = false; ban.classList.add('talk');
+      if (mikro.manuell) { ban.classList.add('selbst'); ban.innerHTML = '<b>🔇 Talkrunde · Du hast dich selbst auf „Nur mein Chat“ gestellt</b><small>Mit „🔇 Nur mein Chat“ oben kannst du dich für die Show wieder freischalten.</small>'; }
+      else ban.innerHTML = '<b>🎤 Talkrunde · Du bist in der Show wieder zu hören</b>';
+    } else ban.hidden = true;
+  }
+  function statusVomOverlay(st) {
+    if (ROLLE !== 'spieler') return;
+    if (st !== 'out_runde' && st !== 'out_talk' && st !== 'aktiv') return;
+    var neu = mikro.status !== st;
+    mikro.status = st;
+    mikroAnwenden(!neu); // gleicher Status nochmal (z. B. nach Neuverbinden): Mikro trotzdem auf den Soll-Zustand setzen
+  }
+  function mikroVdoGemeldet(stumm) {
+    mikro.vdo = stumm;
+    // Hat der Spieler in VDO selbst das Mikro umgeschaltet oder hat VDO neu geladen: gewuenschten Zustand wiederherstellen
+    if (mikro.gesendet !== null && stumm !== mikroSollStumm()) { anVdo({ mic: !mikroSollStumm() }); }
+  }
+  $('showmikro').addEventListener('click', function () {
+    if (mikro.status === 'out_runde') return;
+    mikro.manuell = !mikro.manuell;
+    mikroAnwenden(true);
+  });
+  function mikroReset() { mikro.status = 'aktiv'; mikro.manuell = false; mikro.gesendet = null; mikro.vdo = null; $('out-banner').hidden = true; mikroAnzeige(); }
 
   /* ---------- Bildschirm (Spieler) bzw. Video (Host) teilen ----------
      Eigener Stream im Raum: Mitspieler sehen und hoeren ihn, das Overlay legt ihn ins Videofenster (Runde 2/4).

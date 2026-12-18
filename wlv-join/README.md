@@ -114,3 +114,15 @@ Geprüft gegen docs.vdo.ninja und den aktuellen Quellcode (VDO.Ninja v31.x), Sta
 - Jeder Teilnehmer schließt seinen eigenen Share-Stream per &exclude aus, der Share-Rahmen selbst empfängt nichts (&view=wlvniemand). Dadurch hört sich niemand doppelt.
 - **Bühne** (Overlay, Streamer.bot): {"wlv":"buehne","spieler":N} holt die Kamera von Spieler N ins Runde-2-Fenster (3:00-Timer), nochmal = aus; {"wlv":"buehne_aus"} beendet. Priorität im Fenster: Host-Video > Bildschirm des Bühnen-Spielers > Kamera des Bühnen-Spielers. Abschaltbar mit &buehne=0, Teilen-Knopf abschaltbar mit &teilen=0.
 - **Wachhund**: Die Seite fragt alle 4 s den VDO-Zustand ab. Hat ein verbundener Teilnehmer mit Kamera 14 s lang kein Videoelement, wird der VDO-Rahmen einmal neu geladen (höchstens 3-mal, mindestens 45 s Abstand).
+
+## Eigener Twitch-Chat + Umschalter (18.12.)
+
+- Spieler: Feld „Dein Twitch-Kanal“ beim Einrichten (optional), bereinigt auf [a-z0-9_]{3,25}, auch twitch.tv/name oder @name. Gespeichert in localStorage (wlvj_kanal), vorbelegbar mit &kanal=name.
+- Chat-Panel: Tabs „Mein Chat“ und „Green_Cap_Guy“, zwei iframes (#chat-mein, #chat), Umschalten nur per hidden, jeder Chat laedt erst beim ersten Oeffnen. Mit eigenem Kanal Start auf „Mein Chat“. Live aenderbar ueber „Eigenen Kanal aendern“.
+- Host-Seite: kein Umschalter, nur green_cap_guy.
+
+## Automatischer OUT-/Talkrunden-Modus (18.12.)
+
+- Overlay-Modul beobachtet WLV.state[i].out sowie Talkrunden: body.ptmode (Pre-Talk), #intro, #stage .sdw (Sieger) oder manuell per {"wlv":"talk"} (Umschalter), {"wlv":"talk_an"}, {"wlv":"talk_aus"}. runde/start/r2/r4/r4video/reset beenden den manuellen Talk-Modus.
+- OUT + Runde: Overlay setzt volume 0 fuer diesen Spieler und sendet {wlv_status:'out_runde'} (sendData, type rpcs). OUT + Talkrunde: {wlv_status:'out_talk'}. Nicht OUT: {wlv_status:'aktiv'}. Status wird alle 5 s wiederholt und bei view-connection sofort gesendet. Abschaltbar mit &automute=0.
+- Spielerseite: out_runde -> VDO { mic: false } (nur das Mikro im Show-Raum; Kamera-Track bleibt aktiv), Banner „OUT · In der Show stumm …“, Knopf „In der Show stumm (Runde läuft)“ gesperrt. out_talk/aktiv -> { mic: true }, ausser der Spieler hat selbst „Nur mein Chat“ gewaehlt. Hinweis: VDO.Ninja nutzt fuer das Mikro den Befehl mic, nicht mute (mute steuert dort den Lautsprecher).

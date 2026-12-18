@@ -290,10 +290,12 @@
      &autoname=0        Namen NICHT automatisch aus der Beitrittsseite uebernehmen
      &zeitlupe=0        Lacher-Clips NICHT abholen und kein Zeitlupen-Replay
      &buehne=0          Buehne und geteilte Videos NICHT ins Videofenster (Runde 2/4) legen
+     &automute=0        OUT-Spieler NICHT automatisch in laufenden Runden stummschalten
    Befehle per Streamer.bot (CPH.WebsocketBroadcastJson):
      {"wlv":"buehne","spieler":2}   Spieler 2 gross ins Videofenster (nochmal = zurueck)
      {"wlv":"buehne_aus"}             Buehne zu
      {"wlv":"lacher"} / {"wlv":"lacher","spieler":2} / {"wlv":"lacher_stop"}   Zeitlupen-Replay
+     {"wlv":"talk"}  Talkrunde an/aus   {"wlv":"talk_an"} / {"wlv":"talk_aus"}   (OUT-Spieler in Talkrunden hoerbar)
      &vdo=URL           andere VDO.Ninja-Adresse (Standard https://vdo.ninja/), muss zur Beitrittsseite passen
 */
 (function () {
@@ -314,6 +316,7 @@
     autoname: Q.get('autoname') !== '0',
     zeitlupe: Q.get('zeitlupe') !== '0',
     buehne: Q.get('buehne') !== '0',
+    automute: Q.get('automute') !== '0',
     basisBreite: Math.max(320, Math.min(1920, parseInt(Q.get('wlvbreite') || '1280', 10) || 1280)) // interne iframe-Breite; wird per CSS skaliert
   };
   var VDO_ORIGIN;
@@ -361,6 +364,7 @@
     if (CFG.buehne) { var pv = neuerPlatz('video', -1); pv.wrap.classList.add('wlvj-fenster'); P.push(pv); }
     if (CFG.zeitlupe && window.WLVLacher) zeitlupeInit();
     wsStart();
+    autoStart();
     window.WLVJ = api();
     window.__wlvjReady = true;
   }
@@ -497,7 +501,7 @@
     var d = e.data; if (!d || typeof d !== 'object') return;
     p.letzteDaten = Date.now();
     if (d.dataReceived) { if (ZL) ZL.daten(d.dataReceived, d.UUID, p); return; }
-    if (d.action === 'view-connection') { setzeVerbunden(p, !!d.value); if (ZL && d.value) setTimeout(function () { post(p, { sendData: { wlvl: 'liste' }, type: 'rpcs' }); }, 2500); }
+    if (d.action === 'view-connection') { setzeVerbunden(p, !!d.value); if (d.value) { p.autoNeu = true; setTimeout(function () { autoPruefen(false); }, 800); } if (ZL && d.value) setTimeout(function () { post(p, { sendData: { wlvl: 'liste' }, type: 'rpcs' }); }, 2500); }
     else if (d.action === 'view-connection-info' && d.value && typeof d.value === 'object') { if (typeof d.value.label === 'string') neuesLabel(p, d.value.label); setzeVerbunden(p, true); }
     else if (d.action === 'remote-label-changed') { neuesLabel(p, d.value); }
     else if (d.action === 'remote-video-mute-state' || d.action === 'video-mute-state') { p.videoAus = !!d.value; }
@@ -601,7 +605,46 @@
     else if (b === 'lacher_stop') zeitlupeStop();
     else if (b === 'buehne') buehne(sp);
     else if (b === 'buehne_aus') buehneAus();
+    else if (b === 'talk') { TALK = !TALK; autoPruefen(true); }
+    else if (b === 'talk_an') { TALK = true; autoPruefen(true); }
+    else if (b === 'talk_aus') { TALK = false; autoPruefen(true); }
+    else if (b === 'runde' || b === 'start' || b === 'r2' || b === 'r4' || b === 'r4video' || b === 'reset') { TALK = false; setTimeout(function () { autoPruefen(true); }, 50); }
   }
+
+  /* ---------- Automatischer OUT-/Talkrunden-Modus ----------
+     OUT-Spieler sind waehrend einer laufenden Runde in der Show stumm (Overlay-Ton aus + Hinweis an die Spielerseite,
+     die ihr VDO-Mikro nur im Show-Raum stummschaltet). In Talkrunden (Pre-Talk, Intro, Siegerbildschirm oder per
+     {"wlv":"talk"} / {"wlv":"talk_an"}) sind sie wieder zu hoeren. Eine neue Runde beendet den Talk-Modus. */
+  var TALK = false, AUTO = {}, autoSig = '', autoTakt = 0;
+  function talkGrund() {
+    if (document.body.classList.contains('ptmode')) return 'pretalk';
+    if (document.getElementById('intro')) return 'intro';
+    if (document.querySelector('#stage .sdw')) return 'sieger';
+    if (TALK) return 'talk';
+    return '';
+  }
+  function autoSenden(p, st, immer) {
+    var a = AUTO[p.platz] || (AUTO[p.platz] = { status: null, zeit: 0 });
+    var jetzt = Date.now();
+    if (!immer && a.status === st && jetzt - a.zeit < 5000) return;
+    a.status = st; a.zeit = jetzt;
+    post(p, { sendData: { wlv_status: st }, type: 'rpcs' });
+  }
+  function autoPruefen(senden) {
+    if (!CFG.automute || !window.WLV || !window.WLV.state) return;
+    var grund = talkGrund(), talk = !!grund;
+    for (var i = 0; i < P.length; i++) {
+      var p = P[i]; if (!/^[0-9]+$/.test(p.platz)) continue;
+      var stt = window.WLV.state[parseInt(p.platz, 10) - 1];
+      var out = !!(stt && stt.out);
+      var st = !out ? 'aktiv' : talk ? 'out_talk' : 'out_runde';
+      var stumm = st === 'out_runde';
+      if (p.ovStumm !== stumm) { p.ovStumm = stumm; post(p, { volume: stumm ? 0 : 1 }); }
+      if (p.verbunden) autoSenden(p, st, !!p.autoNeu);
+      p.autoNeu = false;
+    }
+  }
+  function autoStart() { if (CFG.automute) setInterval(function () { autoPruefen(false); }, 700); }
 
   /* ---------- Buehne (Runde 2) und Videofenster ----------
      Das Videofenster von Runde 2 (#r2) bzw. Runde 4 (#r4) wird automatisch gefuellt:
@@ -686,6 +729,8 @@
       lacher: function (spieler, nr) { return zeitlupeStart(spieler, nr); },
       lacherStop: function () { zeitlupeStop(); },
       _zlClip: function () { return ZL ? ZL.suche(null, null) : null; },
+      autoStatus: function () { return { an: CFG.automute, talk: !!talkGrund(), grund: talkGrund(), manuell: TALK, spieler: P.filter(function (p) { return /^[0-9]+$/.test(p.platz); }).map(function (p) { var a = AUTO[p.platz] || {}; return { platz: p.platz, status: a.status, overlayStumm: !!p.ovStumm, verbunden: p.verbunden }; }) }; },
+      talk: function (an) { TALK = an == null ? !TALK : !!an; autoPruefen(true); return TALK; },
       lacherListe: function () { return ZL ? ZL.liste().map(function (c) { return { id: c.meta.id, platz: c.meta.platz, nr: c.meta.nr, name: c.meta.name, zeit: c.meta.zeit, fertig: !!c.blob, bytes: c.blob ? c.blob.size : 0 }; }) : []; },
       lautstaerke: function (platz, v) { P.forEach(function (p) { if (p.platz === String(platz)) post(p, { volume: Math.max(0, Math.min(1, +v || 0)) }); }); },
       _test: { viewUrl: viewUrl, plaetze: P, nachricht: nachricht, platzVon: platzVon, wlvjIds: wlvjIds }
