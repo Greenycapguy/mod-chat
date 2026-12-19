@@ -1604,9 +1604,9 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     var p = platzVon(e.source); if (!p) return;
     var d = e.data; if (!d || typeof d !== 'object') return;
     p.letzteDaten = Date.now();
-    if (d.dataReceived) { if (ZL) ZL.daten(d.dataReceived, d.UUID, p); return; }
-    if (d.action === 'view-connection') { setzeVerbunden(p, !!d.value); if (d.value) { p.autoNeu = true; setTimeout(function () { autoPruefen(false); }, 800); } if (ZL && d.value) setTimeout(function () { post(p, { sendData: { wlvl: 'liste' }, type: 'rpcs' }); }, 2500); }
-    else if (d.action === 'view-connection-info' && d.value && typeof d.value === 'object') { if (typeof d.value.label === 'string') neuesLabel(p, d.value.label); setzeVerbunden(p, true); }
+    if (d.dataReceived) { var dr = d.dataReceived; if (dr && dr.pipe && typeof dr.pipe === 'object') dr = dr.pipe; if (ZL) ZL.daten(dr, d.UUID, p); return; }
+    if (d.action === 'view-connection') { setzeVerbunden(p, !!d.value); if (d.value) { p.autoNeu = true; setTimeout(function () { autoPruefen(false); }, 800); zlListeAnfragen(p); } }
+    else if (d.action === 'view-connection-info' && d.value && typeof d.value === 'object') { if (typeof d.value.label === 'string') neuesLabel(p, d.value.label); var war = p.verbunden; setzeVerbunden(p, true); if (!war) zlListeAnfragen(p); }
     else if (d.action === 'remote-label-changed') { neuesLabel(p, d.value); }
     else if (d.action === 'remote-video-mute-state' || d.action === 'video-mute-state') { p.videoAus = !!d.value; }
     else if (d.action === 'end-view-connection' || d.action === 'hungup') { setzeVerbunden(p, false); }
@@ -1844,12 +1844,26 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     var m = c.meta;
     return { id: m.id, platz: m.platz, nr: m.nr, name: m.name, offset: m.offset, typ: m.typ || (c.blob && c.blob.type) || 'video/webm' };
   }
+  function zlListeAnfragen(p) {
+    if (!ZL || !p || !/^\d+$/.test(p.platz)) return;
+    [2500, 6000, 12000].forEach(function (ms) {
+      setTimeout(function () { if (ZL && p.verbunden) post(p, { sendData: { wlvl: 'liste' }, type: 'rpcs' }); }, ms);
+    });
+  }
   function hostLacherStart(sp, nr) {
-    var c = ZL ? ZL.suche(isFinite(sp) ? sp : null, isFinite(nr) ? nr : null) : null;
-    var res = zeitlupeStart(sp, nr, c);
+    var spN = (sp != null && isFinite(sp)) ? sp : null;
+    var nrN = (nr != null && isFinite(nr)) ? nr : null;
+    var c = ZL ? ZL.suche(spN, nrN) : null;
+    if (!c && ZL) {
+      var alle = ZL.liste();
+      for (var i = 0; i < alle.length; i++) if (!alle[i].blob && !alle[i].weg) ZL.hol(alle[i].meta.id);
+      P.forEach(function (p) { if (p.verbunden && /^\d+$/.test(p.platz)) post(p, { sendData: { wlvl: 'liste' }, type: 'rpcs' }); });
+      return { ok: false, grund: 'kein Clip' };
+    }
+    var res = zeitlupeStart(spN, nrN, c);
     if (c) hostLastClip = c;
     var meta = clipMetaKurz(c);
-    syncSendeCmd({ wlv: 'lacher', spieler: sp, nr: nr, clipId: meta ? meta.id : null, meta: meta });
+    syncSendeCmd({ wlv: 'lacher', spieler: spN, nr: nrN, clipId: meta ? meta.id : null, meta: meta });
     return res;
   }
   function clipFindeHost(id) {
