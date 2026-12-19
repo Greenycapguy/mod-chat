@@ -567,5 +567,45 @@
     $('teilen').textContent = ROLLE === 'host' ? '🎬 Video zeigen' : '🖥 Bildschirm teilen';
   }
 
+  /* ---------- Host-Testknopf: Alarm testen (MQTT /hostcmd) ----------
+     Sendet an BEIDE Broker, das Overlay haengt immer an einem davon (Dedupe per id). */
+  function aFnv(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+  function aStr(s) { var b = new TextEncoder().encode(String(s)), o = new Uint8Array(2 + b.length); o[0] = (b.length >> 8) & 255; o[1] = b.length & 255; o.set(b, 2); return o; }
+  function aLen(n) { var a = []; do { var d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; a.push(d); } while (n > 0); return a; }
+  function aPkt(typ, parts) { var tot = 0, i; for (i = 0; i < parts.length; i++) tot += parts[i].length; var l = aLen(tot), o = new Uint8Array(1 + l.length + tot), pos = 1 + l.length; o[0] = typ; o.set(l, 1); for (i = 0; i < parts.length; i++) { o.set(parts[i], pos); pos += parts[i].length; } return o; }
+  function hostMqttSende(obj) {
+    var topic = 'wlv/sync/' + aFnv('wlv|mqtt|' + K) + aFnv(K + '|wss|gcg') + '/hostcmd';
+    var payload = new TextEncoder().encode(JSON.stringify(obj));
+    ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'].forEach(function (url) {
+      var ws; try { ws = new WebSocket(url, 'mqtt'); } catch (e) { return; }
+      ws.binaryType = 'arraybuffer';
+      var fertig = false, tmr = setTimeout(function () { try { ws.close(); } catch (e) {} }, 8000);
+      ws.onopen = function () {
+        var cid = 'wlv_hj_' + Math.random().toString(36).slice(2, 10);
+        ws.send(aPkt(0x10, [aStr('MQTT'), new Uint8Array([4, 2, 0, 30]), aStr(cid)]));
+      };
+      ws.onmessage = function (ev) {
+        var u8 = new Uint8Array(ev.data);
+        if (!fertig && u8[0] === 0x20) {
+          fertig = true;
+          try { ws.send(aPkt(0x30, [aStr(topic), payload])); } catch (e) {}
+          setTimeout(function () { try { ws.send(new Uint8Array([0xE0, 0])); ws.close(); } catch (e) {} clearTimeout(tmr); }, 400);
+        }
+      };
+      ws.onerror = function () { try { ws.close(); } catch (e) {} };
+    });
+  }
+  var alarmTmr = null;
+  if (ROLLE === 'host' && $('alarm-test')) {
+    $('alarm-test').hidden = false;
+    $('alarm-test').addEventListener('click', function () {
+      var k = $('alarm-test');
+      hostMqttSende({ wlv: 'lach_alarm_test', id: Math.random().toString(36).slice(2, 10), ts: Date.now() });
+      if (alarmTmr) { clearTimeout(alarmTmr); alarmTmr = null; k.textContent = '🚨 Alarm testen'; k.classList.remove('aktiv'); return; }
+      k.textContent = '🚨 Alarm läuft…'; k.classList.add('aktiv');
+      alarmTmr = setTimeout(function () { alarmTmr = null; k.textContent = '🚨 Alarm testen'; k.classList.remove('aktiv'); }, 4500);
+    });
+  }
+
   window.__joinReady = true;
 })();

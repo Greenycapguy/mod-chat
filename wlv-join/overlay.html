@@ -1706,6 +1706,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
   }
   function befehlModul(d, vonSync) {
     var b = String(d.wlv).toLowerCase(), sp = d.spieler != null ? parseInt(d.spieler, 10) : null;
+    if (b === 'lach_alarm_test') { if (!CFG.gast) lachAlarmTest(); return; }
     if (b === 'lach_alarm') { if (vonSync && CFG.gast) { if (d.an) lachAlarmZeige(parseInt(d.anz, 10) || 1); else lachAlarmAus(true); } return; }
     if (b === 'lacher' || b === 'lacher_stop') lachAlarmAus();
     if (b === 'lacher') { var nr = d.nr != null ? parseInt(d.nr, 10) : null; if (vonSync) { gastLacherBefehl(d, sp, nr); } else { hostLacherStart(sp, nr); } }
@@ -1724,6 +1725,8 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
   var mqttSnapTopic = mqttPrefix + '/snap';
   var mqttReqTopic = mqttPrefix + '/req';
   var mqttClipTopic = mqttPrefix + '/clip';
+  var mqttHostCmdTopic = mqttPrefix + '/hostcmd'; // Host-Seite (join.js) -> lokales Host-Overlay (z. B. Alarm testen)
+  var hostCmdGesehen = {};
   var hostLastClip = null, clipSending = {}, syncClips = {}, syncClipBuf = {}, pendingLacher = null, pendingLacherTmr = null;
   var mqttBrokers = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   var syncSid = Math.random().toString(36).slice(2, 8);
@@ -1793,7 +1796,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
         }, 80);
       } else {
         setTimeout(function () {
-          mqttSendRaw(mqttSubscribePkt(1, [mqttReqTopic]));
+          mqttSendRaw(mqttSubscribePkt(1, [mqttReqTopic, mqttHostCmdTopic]));
           var snap = syncSnapshot();
           if (snap) mqttPub(mqttSnapTopic, { snap: snap, sid: syncSid, seq: syncSeq, ts: Date.now() }, true);
         }, 120);
@@ -1806,6 +1809,12 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
         var data; try { data = JSON.parse(text); } catch (e) { return; }
         if (!data || typeof data !== 'object') return;
         if (!CFG.gast) {
+          if (topic === mqttHostCmdTopic) {
+            if (retained || !data.wlv || (data.ts && Math.abs(Date.now() - data.ts) > 15000)) return;
+            if (data.id) { if (hostCmdGesehen[data.id]) return; hostCmdGesehen[data.id] = 1; }
+            if (String(data.wlv).toLowerCase() === 'lach_alarm_test') befehlModul({ wlv: 'lach_alarm_test' });
+            return;
+          }
           if (topic === mqttReqTopic) {
             if (data.clipReq) { clipSendeTeile(String(data.clipReq)); return; }
             var snap = syncSnapshot();
@@ -2054,7 +2063,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
      Nur scharf in aktiven Spielphasen (R1 Frage, R2 Buehne, R3 Satz inkl. Loesung, R4 SD-Video).
      Kein Spielername, kein Cam-Highlight (Aufloesung erst in der Zeitlupe).
      Aus bei Zeitlupe, Lacher Stopp oder Ende der Spielphase. Host sendet {wlv:'lach_alarm',an,anz} an Gaeste. */
-  var LA = { an: false, anz: 0, el: null, gesehen: {} };
+  var LA = { an: false, anz: 0, el: null, gesehen: {}, testBis: 0, testTmr: null };
   function lachAlarmScharf() {
     if (zlLauf) return false;
     if (talkGrund()) return false; // Pre-Talk, Intro, Sieger, Talk-Modus
@@ -2098,6 +2107,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     if (!LA.an) { LA.an = true; el.classList.remove('an'); void el.offsetWidth; el.classList.add('an'); }
   }
   function lachAlarmAus(lokal) {
+    LA.testBis = 0; clearTimeout(LA.testTmr); LA.testTmr = null;
     if (!LA.an && !LA.anz) return;
     LA.an = false; LA.anz = 0;
     if (LA.el) LA.el.classList.remove('an');
@@ -2112,7 +2122,16 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     lachAlarmZeige(LA.anz + 1);
     syncSendeCmd({ wlv: 'lach_alarm', an: true, anz: LA.anz });
   }
-  setInterval(function () { if (LA.an && !lachAlarmScharf()) lachAlarmAus(CFG.gast); }, 250);
+  function lachAlarmTest() {
+    if (CFG.gast) return;
+    if (LA.an && LA.testBis > Date.now()) { lachAlarmAus(); return; }
+    clearTimeout(LA.testTmr);
+    LA.testBis = Date.now() + 4500;
+    lachAlarmZeige(1);
+    syncSendeCmd({ wlv: 'lach_alarm', an: true, anz: 1 });
+    LA.testTmr = setTimeout(function () { LA.testBis = 0; lachAlarmAus(); }, 4500);
+  }
+  setInterval(function () { if (LA.testBis > Date.now()) return; if (LA.an && !lachAlarmScharf()) lachAlarmAus(CFG.gast); }, 250);
 
   function talkGrund() {
     if (document.body.classList.contains('ptmode')) return 'pretalk';
