@@ -2051,7 +2051,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
      {"wlv":"talk"} / {"wlv":"talk_an"}) sind sie wieder zu hoeren. Eine neue Runde beendet den Talk-Modus. */
   var TALK = false, AUTO = {}, autoSig = '', autoTakt = 0;
   /* ---------- Allgemeiner, spoilerfreier visueller Lach-Alarm ----------
-     Nur scharf in aktiven Spielphasen (R1 Frage, R2 Buehne, R3 Satz ungel., R4 SD-Video).
+     Nur scharf in aktiven Spielphasen (R1 Frage, R2 Buehne, R3 Satz inkl. Loesung, R4 SD-Video).
      Kein Spielername, kein Cam-Highlight (Aufloesung erst in der Zeitlupe).
      Aus bei Zeitlupe, Lacher Stopp oder Ende der Spielphase. Host sendet {wlv:'lach_alarm',an,anz} an Gaeste. */
   var LA = { an: false, anz: 0, el: null, gesehen: {} };
@@ -2062,7 +2062,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     if (!g || g.pt || g.intro) return false;
     if (g.runde === 1) return !!g.f;
     if (g.runde === 2) return BU !== null || !!g.r2;
-    if (g.runde === 3) return !!(g.r3 && !g.r3.g);
+    if (g.runde === 3) return !!g.r3;
     if (g.runde === 4) return !!(g.sd && g.sd.w && g.sd.g == null);
     return false;
   }
