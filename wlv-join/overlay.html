@@ -1688,7 +1688,8 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     ZL = window.WLVLacher.Empfaenger({
       autoHolen: true,
       anfragen: function (p, uuid, msg) { if (p) post(p, { sendData: msg, UUID: uuid, type: 'rpcs' }); },
-      onClip: function (c) { c.platzObj = c.quelle; }
+      onClip: function (c) { c.platzObj = c.quelle; },
+      onNeu: function (c) { try { lachAlarmClip(c && c.meta); } catch (e) {} }
     });
   }
 
@@ -1705,6 +1706,8 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
   }
   function befehlModul(d, vonSync) {
     var b = String(d.wlv).toLowerCase(), sp = d.spieler != null ? parseInt(d.spieler, 10) : null;
+    if (b === 'lach_alarm') { if (vonSync && CFG.gast) { if (d.an) lachAlarmZeige(parseInt(d.anz, 10) || 1); else lachAlarmAus(true); } return; }
+    if (b === 'lacher' || b === 'lacher_stop') lachAlarmAus();
     if (b === 'lacher') { var nr = d.nr != null ? parseInt(d.nr, 10) : null; if (vonSync) { gastLacherBefehl(d, sp, nr); } else { hostLacherStart(sp, nr); } }
     else if (b === 'lacher_stop') { pendingLacher = null; clearTimeout(pendingLacherTmr); zeitlupeStop(); if (!vonSync) syncSendeCmd({ wlv: 'lacher_stop' }); }
     else if (b === 'buehne') { buehne(sp); if (!vonSync) syncSendeCmd({ wlv: 'buehne', spieler: sp }); }
@@ -1982,7 +1985,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     if (typeof seq === 'number') syncLastSeq = seq;
     syncHat = true;
     var b = String(c.wlv || '').toLowerCase();
-    if (b === 'lacher' || b === 'lacher_stop' || b === 'buehne' || b === 'buehne_aus' || b === 'talk' || b === 'talk_an' || b === 'talk_aus') befehlModul(c, true);
+    if (b === 'lach_alarm' || b === 'lacher' || b === 'lacher_stop' || b === 'buehne' || b === 'buehne_aus' || b === 'talk' || b === 'talk_an' || b === 'talk_aus') befehlModul(c, true);
     else if (window.WLV && window.WLV._sync) window.WLV._sync.applyCmd(c);
   }
   function syncAnwendeSnap(snap, sid, seq) {
@@ -2047,6 +2050,70 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
      die ihr VDO-Mikro nur im Show-Raum stummschaltet). In Talkrunden (Pre-Talk, Intro, Siegerbildschirm oder per
      {"wlv":"talk"} / {"wlv":"talk_an"}) sind sie wieder zu hoeren. Eine neue Runde beendet den Talk-Modus. */
   var TALK = false, AUTO = {}, autoSig = '', autoTakt = 0;
+  /* ---------- Allgemeiner, spoilerfreier visueller Lach-Alarm ----------
+     Nur scharf in aktiven Spielphasen (R1 Frage, R2 Buehne, R3 Satz ungel., R4 SD-Video).
+     Kein Spielername, kein Cam-Highlight (Aufloesung erst in der Zeitlupe).
+     Aus bei Zeitlupe, Lacher Stopp oder Ende der Spielphase. Host sendet {wlv:'lach_alarm',an,anz} an Gaeste. */
+  var LA = { an: false, anz: 0, el: null, gesehen: {} };
+  function lachAlarmScharf() {
+    if (zlLauf) return false;
+    if (talkGrund()) return false; // Pre-Talk, Intro, Sieger, Talk-Modus
+    var g = null; try { g = window.WLV && window.WLV._sync && window.WLV._sync.get(); } catch (e) {}
+    if (!g || g.pt || g.intro) return false;
+    if (g.runde === 1) return !!g.f;
+    if (g.runde === 2) return BU !== null || !!g.r2;
+    if (g.runde === 3) return !!(g.r3 && !g.r3.g);
+    if (g.runde === 4) return !!(g.sd && g.sd.w && g.sd.g == null);
+    return false;
+  }
+  function lachAlarmEl() {
+    if (LA.el) return LA.el;
+    if (!document.getElementById('wlv-la-css')) {
+      var css = document.createElement('style'); css.id = 'wlv-la-css';
+      css.textContent = '#wlv-la{position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:290;pointer-events:none;opacity:0;transition:opacity .3s ease}' +
+        '#wlv-la.an{opacity:1}' +
+        '#wlv-la .wlv-la-rand{position:absolute;inset:0;box-shadow:inset 0 0 0 10px rgba(255,40,60,.95),inset 0 0 90px 30px rgba(255,0,40,.55);animation:wlvLaPuls .8s ease-in-out infinite alternate}' +
+        '#wlv-la .wlv-la-banner{position:absolute;left:50%;top:14px;transform:translateX(-50%) scale(.6);opacity:0;padding:10px 38px 12px;border-radius:18px;text-align:center;' +
+        'background:linear-gradient(180deg,#ff3347,#b0001a);border:4px solid #fff;box-shadow:0 0 0 4px #ff2a40,0 0 40px 10px rgba(255,30,60,.7),0 10px 30px rgba(0,0,0,.6);color:#fff;font-family:inherit;white-space:nowrap}' +
+        '#wlv-la.an .wlv-la-banner{animation:wlvLaRein .45s cubic-bezier(.2,1.6,.4,1) forwards,wlvLaWackel 1.6s ease-in-out .45s infinite}' +
+        '#wlv-la .wlv-la-t{font-size:46px;font-weight:900;letter-spacing:3px;line-height:1;text-shadow:0 3px 0 #6a0010,0 0 18px rgba(255,255,255,.6)}' +
+        '#wlv-la .wlv-la-u{margin-top:6px;font-size:18px;font-weight:800;letter-spacing:4px;opacity:.95}' +
+        '#wlv-la .wlv-la-z{position:absolute;right:-18px;top:-18px;min-width:46px;height:46px;border-radius:23px;background:#ffd23d;color:#7a0010;border:3px solid #fff;font-size:24px;font-weight:900;line-height:40px;display:none}' +
+        '#wlv-la .wlv-la-z.zeig{display:block;animation:wlvLaPop .35s ease}' +
+        '@keyframes wlvLaPuls{from{opacity:.35}to{opacity:1}}' +
+        '@keyframes wlvLaRein{to{transform:translateX(-50%) scale(1);opacity:1}}' +
+        '@keyframes wlvLaWackel{0%,100%{transform:translateX(-50%) scale(1) rotate(0)}25%{transform:translateX(-50%) scale(1.04) rotate(-1.5deg)}75%{transform:translateX(-50%) scale(1.04) rotate(1.5deg)}}' +
+        '@keyframes wlvLaPop{0%{transform:scale(.3)}70%{transform:scale(1.3)}100%{transform:scale(1)}}';
+      document.head.appendChild(css);
+    }
+    var el = document.createElement('div'); el.id = 'wlv-la';
+    el.innerHTML = '<div class="wlv-la-rand"></div><div class="wlv-la-banner"><div class="wlv-la-t">\uD83D\uDEA8 LACH-ALARM!</div><div class="wlv-la-u">JEMAND HAT GELACHT \u00B7 ZEITLUPE BEREIT</div><div class="wlv-la-z"></div></div>';
+    (document.getElementById('stage') || document.body).appendChild(el);
+    LA.el = el; return el;
+  }
+  function lachAlarmZeige(anz) {
+    var el = lachAlarmEl(), z = el.querySelector('.wlv-la-z');
+    LA.anz = anz; z.textContent = '\u00D7' + anz;
+    z.classList.remove('zeig'); if (anz > 1) { void z.offsetWidth; z.classList.add('zeig'); }
+    if (!LA.an) { LA.an = true; el.classList.remove('an'); void el.offsetWidth; el.classList.add('an'); }
+  }
+  function lachAlarmAus(lokal) {
+    if (!LA.an && !LA.anz) return;
+    LA.an = false; LA.anz = 0;
+    if (LA.el) LA.el.classList.remove('an');
+    if (!lokal && !CFG.gast) syncSendeCmd({ wlv: 'lach_alarm', an: false });
+  }
+  function lachAlarmClip(m) {
+    if (CFG.gast || !m || !m.id || LA.gesehen[m.id]) return;
+    LA.gesehen[m.id] = 1;
+    var t = parseInt(m.zeit, 10);
+    if (!isFinite(t) || Math.abs(Date.now() - t) > 20000) return;
+    if (!lachAlarmScharf()) return;
+    lachAlarmZeige(LA.anz + 1);
+    syncSendeCmd({ wlv: 'lach_alarm', an: true, anz: LA.anz });
+  }
+  setInterval(function () { if (LA.an && !lachAlarmScharf()) lachAlarmAus(CFG.gast); }, 250);
+
   function talkGrund() {
     if (document.body.classList.contains('ptmode')) return 'pretalk';
     if (document.getElementById('intro')) return 'intro';
@@ -2106,6 +2173,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
   function liveId(id) { var p = platzObj(id); return !!(p && p.verbunden && !p.videoAus); }
   function zlFarbe(platz) { return ['#ff3d8b', '#ffc23d', '#3de0ff', '#9b6bff', '#4dff9a'][(parseInt(platz, 10) || 1) - 1] || '#ffc83d'; }
   function zeitlupeStart(spieler, nr, direktClip) {
+    lachAlarmAus();
     var c = direktClip || (ZL ? ZL.suche(isFinite(spieler) ? spieler : null, isFinite(nr) ? nr : null) : null);
     if (!c) return { ok: false, grund: 'kein Clip' };
     zeitlupeStop(true);
@@ -2157,7 +2225,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
       buehneAus: function () { return buehneAus(); },
       buehneStatus: function () { return { spieler: BU === null ? null : BU + 1, fenster: FB ? FB.art : null, video: liveId('video'), teilen: BU === null ? false : liveId('s' + (BU + 1)) }; },
       lacher: function (spieler, nr) { return CFG.gast ? zeitlupeStart(spieler, nr) : hostLacherStart(spieler, nr); },
-      lacherStop: function () { pendingLacher = null; clearTimeout(pendingLacherTmr); zeitlupeStop(); if (!CFG.gast) syncSendeCmd({ wlv: 'lacher_stop' }); },
+      lacherStop: function () { lachAlarmAus(); pendingLacher = null; clearTimeout(pendingLacherTmr); zeitlupeStop(); if (!CFG.gast) syncSendeCmd({ wlv: 'lacher_stop' }); },
       _zl: function () { return ZL; },
       _zlClip: function () { return ZL ? ZL.suche(null, null) : null; },
       autoStatus: function () { return { an: CFG.automute, talk: !!talkGrund(), grund: talkGrund(), manuell: TALK, spieler: P.filter(function (p) { return /^[0-9]+$/.test(p.platz); }).map(function (p) { var a = AUTO[p.platz] || {}; return { platz: p.platz, status: a.status, overlayStumm: !!p.ovStumm, verbunden: p.verbunden }; }) }; },
