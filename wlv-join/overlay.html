@@ -1692,7 +1692,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     ZL = window.WLVLacher.Empfaenger({
       autoHolen: !CFG.gast,
       anfragen: function (p, uuid, msg) { if (p) post(p, { sendData: msg, UUID: uuid, type: 'rpcs' }); },
-      onClip: function (c) { c.platzObj = c.quelle; if (CFG.gast && pendingLacher && c && c.meta && pendingLacher.clipId === c.meta.id && (Date.now() - pendingLacher.ts) < 25000) { var pl = pendingLacher; pendingLacher = null; clearTimeout(pendingLacherTmr); zeitlupeStart(pl.spieler, pl.nr, c); } },
+      onClip: function (c) { c.platzObj = c.quelle; if (CFG.gast && pendingLacher && c && c.meta && pendingLacher.clipId === c.meta.id && (Date.now() - pendingLacher.ts) < 25000) { var pl = pendingLacher; pendingLacher = null; clearTimeout(pendingLacherTmr); zeitlupeStart(pl.spieler, pl.nr, c); } else if (!CFG.gast && hostPendingLacher && c && c.meta && hostPendingLacher.clipId === c.meta.id && (Date.now() - hostPendingLacher.ts) < 8000) { var hp = hostPendingLacher; hostPendingLacher = null; clearTimeout(hostPendingLacherTmr); hostLacherSpiele(c, hp.sp, hp.nr); } },
       onNeu: function (c) { try { lachAlarmClip(c && c.meta); } catch (e) {} if (CFG.gast && pendingLacher && c && c.meta && pendingLacher.clipId === c.meta.id && !c.blob && ZL) { try { ZL.hol(c.meta.id); } catch (e) {} } }
     });
   }
@@ -1731,7 +1731,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
   var mqttClipTopic = mqttPrefix + '/clip';
   var mqttHostCmdTopic = mqttPrefix + '/hostcmd'; // Host-Seite (join.js) -> lokales Host-Overlay (z. B. Alarm testen)
   var hostCmdGesehen = {};
-  var hostLastClip = null, clipSending = {}, syncClips = {}, syncClipBuf = {}, pendingLacher = null, pendingLacherTmr = null;
+  var hostLastClip = null, hostPendingLacher = null, hostPendingLacherTmr = null, clipSending = {}, syncClips = {}, syncClipBuf = {}, pendingLacher = null, pendingLacherTmr = null;
   var mqttBrokers = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   var syncSid = Math.random().toString(36).slice(2, 8);
   var syncFrame = null, mqttWs = null, mqttBrokerIdx = 0, mqttPingTmr = null, mqttReconnTmr = null, mqttPostSnapTmr = null;
@@ -1866,21 +1866,43 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
       setTimeout(function () { if (ZL && p.verbunden) post(p, { sendData: { wlvl: 'liste' }, type: 'rpcs' }); }, ms);
     });
   }
-  function hostLacherStart(sp, nr) {
-    var spN = (sp != null && isFinite(sp)) ? sp : null;
-    var nrN = (nr != null && isFinite(nr)) ? nr : null;
-    var c = ZL ? ZL.suche(spN, nrN) : null;
-    if (!c && ZL) {
-      var alle = ZL.liste();
-      for (var i = 0; i < alle.length; i++) if (!alle[i].blob && !alle[i].weg) ZL.hol(alle[i].meta.id);
-      P.forEach(function (p) { if (p.verbunden && /^\d+$/.test(p.platz)) post(p, { sendData: { wlvl: 'liste' }, type: 'rpcs' }); });
-      return { ok: false, grund: 'kein Clip' };
-    }
+  function hostLacherSpiele(c, spN, nrN) {
     var res = zeitlupeStart(spN, nrN, c);
     if (c) hostLastClip = c;
     var meta = clipMetaKurz(c);
-    syncSendeCmd({ wlv: 'lacher', spieler: spN, nr: nrN, clipId: meta ? meta.id : null, meta: meta });
+    var spOut = meta && meta.platz != null ? parseInt(meta.platz, 10) : spN;
+    var nrOut = meta && meta.nr != null ? meta.nr : nrN;
+    syncSendeCmd({ wlv: 'lacher', spieler: isFinite(spOut) ? spOut : spN, nr: nrOut, clipId: meta ? meta.id : null, meta: meta });
     return res;
+  }
+  function hostLacherStart(sp, nr) {
+    var spN = (sp != null && isFinite(sp)) ? sp : null;
+    var nrN = (nr != null && isFinite(nr)) ? nr : null;
+    hostPendingLacher = null; clearTimeout(hostPendingLacherTmr);
+    if (ZL) {
+      var alle = ZL.liste();
+      var passend = alle.filter(function (x) { return x && !x.weg && (spN == null || x.meta.platz === String(spN)) && (nrN == null || x.meta.nr === nrN); });
+      var neuester = passend.length ? passend[passend.length - 1] : null;
+      if (neuester && !neuester.blob) {
+        ZL.hol(neuester.meta.id);
+        hostPendingLacher = { clipId: neuester.meta.id, sp: spN, nr: nrN, ts: Date.now() };
+        hostPendingLacherTmr = setTimeout(function () {
+          if (!hostPendingLacher || hostPendingLacher.clipId !== neuester.meta.id) return;
+          hostPendingLacher = null;
+          var fallback = ZL ? ZL.suche(spN, nrN) : null;
+          if (fallback) hostLacherSpiele(fallback, spN, nrN);
+        }, 6000);
+        return { ok: true, wartet: true, id: neuester.meta.id };
+      }
+    }
+    var c = ZL ? ZL.suche(spN, nrN) : null;
+    if (!c && ZL) {
+      var alle2 = ZL.liste();
+      for (var i = 0; i < alle2.length; i++) if (!alle2[i].blob && !alle2[i].weg) ZL.hol(alle2[i].meta.id);
+      P.forEach(function (p) { if (p.verbunden && /^\d+$/.test(p.platz)) post(p, { sendData: { wlvl: 'liste' }, type: 'rpcs' }); });
+      return { ok: false, grund: 'kein Clip' };
+    }
+    return hostLacherSpiele(c, spN, nrN);
   }
   function clipFindeHost(id) {
     if (hostLastClip && hostLastClip.meta && hostLastClip.meta.id === id) return hostLastClip;
@@ -1910,14 +1932,27 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
       })();
     }).catch(function () { delete clipSending[id]; });
   }
-  function gastLacherBefehl(d, sp, nr) {
-    if (d && d.clipId && syncClips[d.clipId]) {
-      pendingLacher = null; clearTimeout(pendingLacherTmr);
-      zeitlupeStart(sp, nr, syncClips[d.clipId]);
-      return;
+  function gastFindeExakt(clipId) {
+    if (!clipId) return null;
+    if (syncClips[clipId]) return syncClips[clipId];
+    if (ZL) {
+      var list = ZL.liste();
+      for (var i = 0; i < list.length; i++) if (list[i] && list[i].blob && list[i].meta && list[i].meta.id === clipId) return list[i];
     }
-    var res = zeitlupeStart(sp, nr);
-    if (res && res.ok) return;
+    return null;
+  }
+  function gastLacherBefehl(d, sp, nr) {
+    if (d && d.clipId) {
+      var exakt = gastFindeExakt(d.clipId);
+      if (exakt) {
+        pendingLacher = null; clearTimeout(pendingLacherTmr);
+        zeitlupeStart(sp, nr, exakt);
+        return;
+      }
+    } else {
+      var res = zeitlupeStart(sp, nr);
+      if (res && res.ok) return;
+    }
     if (d && d.clipId && d.meta) {
       pendingLacher = { clipId: d.clipId, meta: d.meta, spieler: sp, nr: nr, ts: Date.now() };
       clearTimeout(pendingLacherTmr);
