@@ -1705,8 +1705,8 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
   }
   function befehlModul(d, vonSync) {
     var b = String(d.wlv).toLowerCase(), sp = d.spieler != null ? parseInt(d.spieler, 10) : null;
-    if (b === 'lacher') { var nr = d.nr != null ? parseInt(d.nr, 10) : null; zeitlupeStart(sp, nr); if (!vonSync) syncSendeCmd({ wlv: 'lacher', spieler: sp, nr: nr }); }
-    else if (b === 'lacher_stop') { zeitlupeStop(); if (!vonSync) syncSendeCmd({ wlv: 'lacher_stop' }); }
+    if (b === 'lacher') { var nr = d.nr != null ? parseInt(d.nr, 10) : null; if (vonSync) { gastLacherBefehl(d, sp, nr); } else { hostLacherStart(sp, nr); } }
+    else if (b === 'lacher_stop') { pendingLacher = null; clearTimeout(pendingLacherTmr); zeitlupeStop(); if (!vonSync) syncSendeCmd({ wlv: 'lacher_stop' }); }
     else if (b === 'buehne') { buehne(sp); if (!vonSync) syncSendeCmd({ wlv: 'buehne', spieler: sp }); }
     else if (b === 'buehne_aus') { buehneAus(); if (!vonSync) syncSendeCmd({ wlv: 'buehne_aus' }); }
     else if (b === 'talk') { TALK = !TALK; autoPruefen(true); if (!vonSync) syncSendeCmd({ wlv: TALK ? 'talk_an' : 'talk_aus' }); }
@@ -1720,6 +1720,8 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
   var mqttCmdTopic = mqttPrefix + '/cmd';
   var mqttSnapTopic = mqttPrefix + '/snap';
   var mqttReqTopic = mqttPrefix + '/req';
+  var mqttClipTopic = mqttPrefix + '/clip';
+  var hostLastClip = null, clipSending = {}, syncClips = {}, syncClipBuf = {}, pendingLacher = null, pendingLacherTmr = null;
   var mqttBrokers = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   var syncSid = Math.random().toString(36).slice(2, 8);
   var syncFrame = null, mqttWs = null, mqttBrokerIdx = 0, mqttPingTmr = null, mqttReconnTmr = null, mqttPostSnapTmr = null;
@@ -1782,7 +1784,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
       mqttSendRaw(mqttConnectPkt(cid));
       if (CFG.gast) {
         setTimeout(function () {
-          mqttSendRaw(mqttSubscribePkt(1, [mqttCmdTopic, mqttSnapTopic]));
+          mqttSendRaw(mqttSubscribePkt(1, [mqttCmdTopic, mqttSnapTopic, mqttClipTopic]));
           setTimeout(function () { mqttPub(mqttReqTopic, { req: 1 }, false); }, 180);
           setTimeout(function () { if (!syncHat) mqttPub(mqttReqTopic, { req: 1 }, false); }, 1500);
         }, 80);
@@ -1798,16 +1800,19 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     ws.onmessage = function (ev) {
       var u8 = new Uint8Array(ev.data);
       mqttDecode(u8, function (topic, text, retained) {
+        var data; try { data = JSON.parse(text); } catch (e) { return; }
+        if (!data || typeof data !== 'object') return;
         if (!CFG.gast) {
           if (topic === mqttReqTopic) {
+            if (data.clipReq) { clipSendeTeile(String(data.clipReq)); return; }
             var snap = syncSnapshot();
             if (snap) mqttPub(mqttSnapTopic, { snap: snap, sid: syncSid, seq: syncSeq, ts: Date.now() }, false);
           }
           return;
         }
-        var data; try { data = JSON.parse(text); } catch (e) { return; }
-        if (!data || typeof data !== 'object') return;
-        if (topic === mqttCmdTopic && data.wlv_cmd) {
+        if (topic === mqttClipTopic && data.id) {
+          gastClipTeil(data);
+        } else if (topic === mqttCmdTopic && data.wlv_cmd) {
           syncAnwendeCmd(data.wlv_cmd, data.sid || '', data.seq);
         } else if (topic === mqttSnapTopic && data.snap) {
           syncAnwendeSnap(data.snap, data.sid || data.snap.sid || '', typeof data.seq === 'number' ? data.seq : (data.snap.seq || 0));
@@ -1820,6 +1825,103 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
       mqttReconnTmr = setTimeout(mqttVerbinden, opened ? 2000 : 1200);
     };
     ws.onerror = function () { try { ws.close(); } catch (e) {} };
+  }
+
+
+  /* ---------- On-Demand Lacher-Clip-Relay ueber WSS-MQTT (nur wenn Gast den Clip nicht lokal hat) ---------- */
+  function clipB64Enc(u8) {
+    var s = '', CH = 0x8000;
+    for (var i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+    return btoa(s);
+  }
+  function clipB64Dec(b64) {
+    var bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+  function clipMetaKurz(c) {
+    if (!c || !c.meta) return null;
+    var m = c.meta;
+    return { id: m.id, platz: m.platz, nr: m.nr, name: m.name, offset: m.offset, typ: m.typ || (c.blob && c.blob.type) || 'video/webm' };
+  }
+  function hostLacherStart(sp, nr) {
+    var c = ZL ? ZL.suche(isFinite(sp) ? sp : null, isFinite(nr) ? nr : null) : null;
+    var res = zeitlupeStart(sp, nr, c);
+    if (c) hostLastClip = c;
+    var meta = clipMetaKurz(c);
+    syncSendeCmd({ wlv: 'lacher', spieler: sp, nr: nr, clipId: meta ? meta.id : null, meta: meta });
+    return res;
+  }
+  function clipFindeHost(id) {
+    if (hostLastClip && hostLastClip.meta && hostLastClip.meta.id === id) return hostLastClip;
+    if (ZL) {
+      var list = ZL.liste();
+      for (var i = 0; i < list.length; i++) if (list[i] && list[i].meta && list[i].meta.id === id) return list[i];
+    }
+    return null;
+  }
+  function clipSendeTeile(id) {
+    if (CFG.gast || !CFG.sync || clipSending[id]) return;
+    var c = clipFindeHost(id);
+    if (!c || !c.blob) return;
+    clipSending[id] = true;
+    var meta = clipMetaKurz(c);
+    c.blob.arrayBuffer().then(function (ab) {
+      var u8 = new Uint8Array(ab), CH = 24576, n = Math.max(1, Math.ceil(u8.length / CH)), i = 0;
+      (function next() {
+        if (i >= n) { setTimeout(function () { delete clipSending[id]; }, 500); return; }
+        var teil = u8.subarray(i * CH, (i + 1) * CH);
+        var msg = { id: id, i: i, n: n, d: clipB64Enc(teil) };
+        if (i === 0 && meta) msg.meta = meta;
+        mqttPub(mqttClipTopic, msg, false);
+        i++;
+        if (i < n) setTimeout(next, 35);
+        else setTimeout(function () { delete clipSending[id]; }, 500);
+      })();
+    }).catch(function () { delete clipSending[id]; });
+  }
+  function gastLacherBefehl(d, sp, nr) {
+    if (d && d.clipId && syncClips[d.clipId]) {
+      pendingLacher = null; clearTimeout(pendingLacherTmr);
+      zeitlupeStart(sp, nr, syncClips[d.clipId]);
+      return;
+    }
+    var res = zeitlupeStart(sp, nr);
+    if (res && res.ok) return;
+    if (d && d.clipId && d.meta) {
+      pendingLacher = { clipId: d.clipId, meta: d.meta, spieler: sp, nr: nr, ts: Date.now() };
+      clearTimeout(pendingLacherTmr);
+      mqttPub(mqttReqTopic, { clipReq: d.clipId }, false);
+      pendingLacherTmr = setTimeout(function () {
+        if (pendingLacher && pendingLacher.clipId === d.clipId && !syncClipBuf[d.clipId] && !syncClips[d.clipId]) {
+          mqttPub(mqttReqTopic, { clipReq: d.clipId }, false);
+        }
+      }, 2000);
+    }
+  }
+  function gastClipTeil(msg) {
+    var id = String(msg.id || ''), i = msg.i, n = msg.n;
+    if (!id || syncClips[id] || typeof i !== 'number' || typeof n !== 'number' || n < 1 || i < 0 || i >= n || typeof msg.d !== 'string') return;
+    var buf = syncClipBuf[id];
+    if (!buf) {
+      var m = msg.meta || (pendingLacher && pendingLacher.clipId === id ? pendingLacher.meta : null);
+      buf = syncClipBuf[id] = { meta: m, n: n, got: 0, teile: new Array(n) };
+    }
+    if (msg.meta && !buf.meta) buf.meta = msg.meta;
+    if (buf.teile[i] == null) {
+      try { buf.teile[i] = clipB64Dec(msg.d); buf.got++; } catch (e) { return; }
+    }
+    if (buf.got >= buf.n) {
+      var meta = buf.meta || { id: id, platz: '1', nr: 1, name: 'Spieler', offset: 2, typ: 'video/webm' };
+      var blob = new Blob(buf.teile, { type: meta.typ || 'video/webm' });
+      var clip = { meta: meta, blob: blob, url: URL.createObjectURL(blob) };
+      syncClips[id] = clip;
+      delete syncClipBuf[id];
+      if (pendingLacher && pendingLacher.clipId === id && (Date.now() - pendingLacher.ts) < 25000) {
+        var pl = pendingLacher; pendingLacher = null; clearTimeout(pendingLacherTmr);
+        zeitlupeStart(pl.spieler, pl.nr, clip);
+      }
+    }
   }
 
   function syncPost(msg) { try { if (syncFrame && syncFrame.contentWindow) syncFrame.contentWindow.postMessage(msg, VDO_ORIGIN); } catch (e) {} }
@@ -1989,9 +2091,8 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
   }
   function liveId(id) { var p = platzObj(id); return !!(p && p.verbunden && !p.videoAus); }
   function zlFarbe(platz) { return ['#ff3d8b', '#ffc23d', '#3de0ff', '#9b6bff', '#4dff9a'][(parseInt(platz, 10) || 1) - 1] || '#ffc83d'; }
-  function zeitlupeStart(spieler, nr) {
-    if (!ZL) return { ok: false, grund: 'aus' };
-    var c = ZL.suche(isFinite(spieler) ? spieler : null, isFinite(nr) ? nr : null);
+  function zeitlupeStart(spieler, nr, direktClip) {
+    var c = direktClip || (ZL ? ZL.suche(isFinite(spieler) ? spieler : null, isFinite(nr) ? nr : null) : null);
     if (!c) return { ok: false, grund: 'kein Clip' };
     zeitlupeStop(true);
     var m = c.meta, name = (P.filter(function (p) { return p.platz === m.platz; })[0] || {}).label || m.name || ('Spieler ' + m.platz);
@@ -2041,8 +2142,9 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
       buehne: function (n) { return buehne(n); },
       buehneAus: function () { return buehneAus(); },
       buehneStatus: function () { return { spieler: BU === null ? null : BU + 1, fenster: FB ? FB.art : null, video: liveId('video'), teilen: BU === null ? false : liveId('s' + (BU + 1)) }; },
-      lacher: function (spieler, nr) { return zeitlupeStart(spieler, nr); },
-      lacherStop: function () { zeitlupeStop(); },
+      lacher: function (spieler, nr) { return CFG.gast ? zeitlupeStart(spieler, nr) : hostLacherStart(spieler, nr); },
+      lacherStop: function () { pendingLacher = null; clearTimeout(pendingLacherTmr); zeitlupeStop(); if (!CFG.gast) syncSendeCmd({ wlv: 'lacher_stop' }); },
+      _zl: function () { return ZL; },
       _zlClip: function () { return ZL ? ZL.suche(null, null) : null; },
       autoStatus: function () { return { an: CFG.automute, talk: !!talkGrund(), grund: talkGrund(), manuell: TALK, spieler: P.filter(function (p) { return /^[0-9]+$/.test(p.platz); }).map(function (p) { var a = AUTO[p.platz] || {}; return { platz: p.platz, status: a.status, overlayStumm: !!p.ovStumm, verbunden: p.verbunden }; }) }; },
       talk: function (an) { TALK = an == null ? !TALK : !!an; autoPruefen(true); return TALK; },
