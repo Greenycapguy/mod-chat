@@ -228,10 +228,47 @@
     wachhundStart();
     chatStart();
     lacherStart(name);
+    overlayLinkBereit();
     teilenBereit(name);
     mikroBereit(); mikroReset();
     window.scrollTo(0, 0);
   });
+
+  /* ---------- OBS-Overlay-Link fuer Gaeste (1-Klick-Kopie) ---------- */
+  var overlayHinwTmr = null;
+  function gastOverlayUrl() {
+    var basis = location.href.replace(/index\.html.*$/, '').replace(/[?#].*$/, '');
+    if (!/\/$/.test(basis)) basis = basis.replace(/[^/]*$/, '');
+    var u = basis + 'overlay.html?k=' + encodeURIComponent(K) + '&gast=1&hostquelle=vdo&ich=' + encodeURIComponent(zustand.platz || '1');
+    if (Q.get('spieler')) u += '&spieler=' + encodeURIComponent(maxSp);
+    return u;
+  }
+  function overlayLinkBereit() {
+    var btn = $('obs-overlay');
+    if (!btn) return;
+    btn.hidden = ROLLE !== 'spieler';
+    zustand.gastOverlayUrl = ROLLE === 'spieler' ? gastOverlayUrl() : '';
+  }
+  if ($('obs-overlay')) {
+    $('obs-overlay').addEventListener('click', function () {
+      var btn = this, url = gastOverlayUrl(), hinw = $('overlay-hinweis');
+      var fertig = function (ok) {
+        btn.classList.add('kopiert');
+        btn.textContent = ok ? '✓ Link kopiert!' : '📺 Link unten markiert';
+        setTimeout(function () { btn.classList.remove('kopiert'); btn.textContent = '📺 OBS-Overlay-Link kopieren'; }, 2400);
+        if (hinw) {
+          hinw.innerHTML = (ok ? '<b>OBS-Overlay-Link kopiert!</b> ' : '<b>OBS-Overlay-Link:</b> <code>' + url.replace(/&/g, '&amp;') + '</code><br>') +
+            'Einfach als <b>Browser-Quelle (1920×1080)</b> in dein OBS einfügen – läuft live synchron mit Alex. Dein eigener Ton ist dort automatisch stumm (kein Doppelton). Falls du den Ton schon über diese Seite abgreifst, häng noch <code>&amp;ton=0</code> an.';
+          hinw.hidden = false;
+          clearTimeout(overlayHinwTmr);
+          overlayHinwTmr = setTimeout(function () { hinw.hidden = true; }, 10000);
+        }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () { fertig(true); }, function () { fertig(false); });
+      } else { fertig(false); }
+    });
+  }
 
   /* ---------- Twitch-Chat im Live-Zustand (abschaltbar mit &chat=0) ----------
      Spieler koennen optional ihren eigenen Twitch-Kanal angeben und im Chat-Panel zwischen

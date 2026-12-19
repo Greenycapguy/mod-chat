@@ -52,6 +52,8 @@
       <p class="hinw" style="margin-top:0">Häng das hier an die Adresse deiner Overlay-Browserquelle an (hinter <code>Wer_lacht_verliert_Overlay.html?</code>):</p>
       <div class="link"><span class="wer">Overlay</span><code id="ov"></code><button type="button" class="knopf klein" data-kopie="ov">Kopieren</button></div>
       <div class="link"><span class="wer">Mit Latenz-Anzeige</span><code id="ov2"></code><button type="button" class="knopf klein" data-kopie="ov2">Kopieren</button></div>
+      <div class="link"><span class="wer">Gast-Overlay (1920×1080)</span><code id="ovg"></code><button type="button" class="knopf klein" data-kopie="ovg">Kopieren</button></div>
+      <p class="hinw">Den Gast-Overlay-Link können Gäste direkt als Browser-Quelle (1920×1080) in ihr OBS packen (auch per 1-Klick-Button direkt auf der Beitrittsseite). Optional <code>&amp;ich=1..5</code> (eigenen Ton stumm) oder <code>&amp;ton=0</code> (alle Kamera-Stimmen stumm).</p>
     </section>
   </div>
   <footer class="fuss">Diese Seite speichert den Schlüssel nur in diesem Browser (für dich), nicht im Internet.</footer>
@@ -68,7 +70,7 @@
   function zeile(wer,url,id){return '<div class="link"><span class="wer">'+wer+'</span><code id="'+id+'">'+url.replace(/&/g,'&amp;')+'</code><button type="button" class="knopf klein" data-kopie="'+id+'">Kopieren</button></div>'}
   function bau(){
     var k=kEl.value.trim(),n=Math.max(2,Math.min(5,parseInt(nEl.value,10)||5)),fest=$('fest').checked;
-    if(!W.schluesselOk(k)){$('fehler-k').textContent=k?'Nur Buchstaben, Zahlen, - und _ und 6 bis 40 Zeichen.':'';$('liste').innerHTML='<p class="hinw">Erst einen gültigen Schlüssel eingeben.</p>';$('ov').textContent='';$('ov2').textContent='';return}
+    if(!W.schluesselOk(k)){$('fehler-k').textContent=k?'Nur Buchstaben, Zahlen, - und _ und 6 bis 40 Zeichen.':'';$('liste').innerHTML='<p class="hinw">Erst einen gültigen Schlüssel eingeben.</p>';$('ov').textContent='';$('ov2').textContent='';$('ovg').textContent='';return}
     $('fehler-k').textContent='';try{localStorage.setItem('wlvj_admin_k',k)}catch(e){}
     var h='';for(var i=1;i<=n;i++)h+=zeile('Spieler '+i,basis+'?k='+encodeURIComponent(k)+'&platz='+i+(fest?'&fest=1':''),'l'+i);
     h+=zeile('Du (Host) – vorher in OBS „Virtuelle Kamera starten“',basis+'?k='+encodeURIComponent(k)+'&platz=host','lh');
@@ -76,6 +78,7 @@
     $('liste').innerHTML=h;
     $('ov').textContent='spieler='+n+'&raum='+k;
     $('ov2').textContent='spieler='+n+'&raum='+k+'&latenz=1&uhr=1';
+    $('ovg').textContent=basis+'overlay.html?k='+encodeURIComponent(k)+'&gast=1&hostquelle=vdo'+(n!==5?'&spieler='+n:'');
   }
   kEl.addEventListener('input',bau);nEl.addEventListener('input',bau);$('fest').addEventListener('change',bau);
   $('zufall').addEventListener('click',function(){kEl.value=W.zufallsSchluessel();bau()});

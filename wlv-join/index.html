@@ -114,9 +114,11 @@
           <div class="live-punkt"></div>
           <div class="live-txt"><b id="live-titel">Du bist zugeschaltet</b><span id="live-unter">Alex sieht dich jetzt in seinem Overlay.</span></div>
           <button type="button" class="knopf klein mikro-knopf" id="showmikro" hidden aria-pressed="false">🎙 Show-Mikro: An</button>
+          <button type="button" class="knopf klein overlay-knopf" id="obs-overlay" hidden>📺 OBS-Overlay-Link kopieren</button>
           <button type="button" class="knopf klein teilen-knopf" id="teilen" hidden>🖥 Bildschirm teilen</button>
           <button type="button" class="knopf klein" id="verlassen">Verlassen</button>
         </div>
+        <div class="overlay-hinweis" id="overlay-hinweis" role="status" aria-live="polite" hidden></div>
         <div class="out-banner" id="out-banner" role="status" aria-live="polite" hidden></div>
         <div class="live-rahmen"><iframe id="vdo" title="Verbindung" allow="camera; microphone; autoplay; fullscreen; display-capture" allowfullscreen></iframe></div>
         <section class="karte teilen-karte" id="teilen-karte" hidden aria-label="Teilen">
