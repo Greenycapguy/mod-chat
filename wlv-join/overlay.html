@@ -1692,7 +1692,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     ZL = window.WLVLacher.Empfaenger({
       autoHolen: !CFG.gast,
       anfragen: function (p, uuid, msg) { if (p) post(p, { sendData: msg, UUID: uuid, type: 'rpcs' }); },
-      onClip: function (c) { c.platzObj = c.quelle; },
+      onClip: function (c) { c.platzObj = c.quelle; if (CFG.gast && pendingLacher && c && c.meta && pendingLacher.clipId === c.meta.id && (Date.now() - pendingLacher.ts) < 25000) { var pl = pendingLacher; pendingLacher = null; clearTimeout(pendingLacherTmr); zeitlupeStart(pl.spieler, pl.nr, c); } },
       onNeu: function (c) { try { lachAlarmClip(c && c.meta); } catch (e) {} }
     });
   }
@@ -1897,7 +1897,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     clipSending[id] = true;
     var meta = clipMetaKurz(c);
     c.blob.arrayBuffer().then(function (ab) {
-      var u8 = new Uint8Array(ab), CH = 24576, n = Math.max(1, Math.ceil(u8.length / CH)), i = 0;
+      var u8 = new Uint8Array(ab), CH = 8192, n = Math.max(1, Math.ceil(u8.length / CH)), i = 0;
       (function next() {
         if (i >= n) { setTimeout(function () { delete clipSending[id]; }, 500); return; }
         var teil = u8.subarray(i * CH, (i + 1) * CH);
@@ -1905,7 +1905,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
         if (i === 0 && meta) msg.meta = meta;
         mqttPub(mqttClipTopic, msg, false);
         i++;
-        if (i < n) setTimeout(next, 35);
+        if (i < n) setTimeout(next, 85);
         else setTimeout(function () { delete clipSending[id]; }, 500);
       })();
     }).catch(function () { delete clipSending[id]; });
@@ -1921,6 +1921,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     if (d && d.clipId && d.meta) {
       pendingLacher = { clipId: d.clipId, meta: d.meta, spieler: sp, nr: nr, ts: Date.now() };
       clearTimeout(pendingLacherTmr);
+      if (ZL) { try { ZL.hol(d.clipId); } catch (e) {} }
       mqttPub(mqttReqTopic, { clipReq: d.clipId }, false);
       pendingLacherTmr = setTimeout(function () {
         if (pendingLacher && pendingLacher.clipId === d.clipId && !syncClipBuf[d.clipId] && !syncClips[d.clipId]) {
