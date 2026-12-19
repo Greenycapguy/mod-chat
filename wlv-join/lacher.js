@@ -16,7 +16,7 @@
     zyklusMs: 8000,             // Ringpuffer: zwei Rekorder, je 8 s, um 4 s versetzt
     maxClips: 12,               // so viele Clips merkt sich die Spielerseite
     stueck: 24000,              // Bytes pro Datenpaket
-    taktMs: 200                 // Abstand zwischen Paketen (ca. 1 Mbit/s, schont den Upload)
+    taktMs: 80                 // Abstand zwischen Paketen (ca. 1 Mbit/s, schont den Upload)
   };
 
   function b64(u8) { var s = '', CH = 0x8000; for (var i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH)); return btoa(s); }
@@ -161,7 +161,11 @@
         var c = z.clips.filter(function (x) { return x.meta.id === d.id; })[0];
         if (!c) { o.post({ sendData: { wlvl: 'weg', id: d.id }, UUID: uuid, type: 'pcs' }); return true; }
         var n = Math.ceil(c.daten.length / EIN.stueck);
-        for (var i = Math.max(0, d.ab | 0); i < n; i++) sendeSchlange.push({ uuid: uuid, c: c, i: i, n: n });
+        sendeSchlange = sendeSchlange.filter(function (j) { return !(j.uuid === uuid && j.c.meta.id === d.id); });
+        if (sendeSchlange.length > 120) sendeSchlange = sendeSchlange.slice(0, 60);
+        var neu = [];
+        for (var i = Math.max(0, d.ab | 0); i < n; i++) neu.push({ uuid: uuid, c: c, i: i, n: n });
+        sendeSchlange = neu.concat(sendeSchlange);
         senden(); return true;
       }
       return false;
@@ -205,10 +209,10 @@
     }
     function hol(id) {
       var c = C[id]; if (!c || c.blob || c.weg) return;
-      c.holt = true; c.letzte = Date.now();
+      c.holt = true; c.letzte = Date.now(); c.startHol = c.startHol || Date.now();
       o.anfragen(c.quelle, c.uuid, { wlvl: 'hol', id: id, ab: erstesFehlendes(c) });
       clearTimeout(c.wd);
-      c.wd = setTimeout(function wd() { if (c.blob || c.weg) return; if (Date.now() - c.letzte > 8000) { o.anfragen(c.quelle, c.uuid, { wlvl: 'hol', id: id, ab: erstesFehlendes(c) }); c.letzte = Date.now(); } c.wd = setTimeout(wd, 4000); }, 4000);
+      c.wd = setTimeout(function wd() { if (c.blob || c.weg) return; if (Date.now() - c.startHol > 60000) { c.holt = false; return; } if (Date.now() - c.letzte > 12000) { o.anfragen(c.quelle, c.uuid, { wlvl: 'hol', id: id, ab: erstesFehlendes(c) }); c.letzte = Date.now(); } c.wd = setTimeout(wd, 5000); }, 5000);
     }
     function erstesFehlendes(c) { for (var i = 0; i < (c.n || 0); i++) if (!c.teile[i]) return i; return c.n ? c.n : 0; }
     function liste() { return reihe.slice(); }
