@@ -12,7 +12,7 @@
 .links-raster{display:grid;grid-template-columns:1fr;gap:18px;max-width:980px;margin:0 auto}
 .reihe{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
 .reihe input{flex:1;min-width:220px}
-.link{display:grid;grid-template-columns:150px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid rgba(255,215,90,.15)}
+.link{display:grid;grid-template-columns:180px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid rgba(255,215,90,.15)}
 .link:first-child{border-top:0}
 .link .wer{font-family:Anton,sans-serif;letter-spacing:1px;font-size:20px}
 .link code{display:block;font-family:ui-monospace,Consolas,monospace;font-size:14px;color:#ffe9b0;background:rgba(0,0,0,.4);border-radius:10px;padding:8px 10px;overflow-wrap:anywhere}
@@ -39,21 +39,21 @@
       <span class="fehler" id="fehler-k"></span>
       <p class="hinw">Der Schlüssel ist das Passwort für euren Raum. Er steht nur in den Links, nirgends sonst. Schick die Links nur per Privatnachricht, nie in den Twitch-Chat. Für jede Show darfst du einen neuen nehmen; dann aber auch im Overlay (&amp;raum=…) tauschen.</p>
       <div class="reihe" style="margin-top:14px;align-items:center">
-        <label class="feld" style="margin:0"><span class="feld-titel">Spieler</span><input id="n" class="zahl" type="text" inputmode="numeric" value="5"></label>
+        <label class="feld" style="margin:0"><span class="feld-titel">Spieler</span><input id="n" class="zahl" type="text" inputmode="numeric" value="3"></label>
         <label class="haken klein" style="margin:22px 0 0"><input type="checkbox" id="fest" checked><span>Platz im Link festlegen (Spieler können nicht falsch wählen)</span></label>
       </div>
     </section>
     <section class="karte">
-      <div class="schritt"><span>2</span>Links</div>
+      <div class="schritt"><span>2</span>Kamera-Links</div>
       <div id="liste"><p class="hinw">Erst einen gültigen Schlüssel eingeben.</p></div>
     </section>
     <section class="karte">
       <div class="schritt"><span>3</span>Overlay in OBS</div>
       <p class="hinw" style="margin-top:0">Häng das hier an die Adresse deiner Overlay-Browserquelle an (hinter <code>Wer_lacht_verliert_Overlay.html?</code>):</p>
-      <div class="link"><span class="wer">Overlay</span><code id="ov"></code><button type="button" class="knopf klein" data-kopie="ov">Kopieren</button></div>
+      <div class="link"><span class="wer">Dein Overlay</span><code id="ov"></code><button type="button" class="knopf klein" data-kopie="ov">Kopieren</button></div>
       <div class="link"><span class="wer">Mit Latenz-Anzeige</span><code id="ov2"></code><button type="button" class="knopf klein" data-kopie="ov2">Kopieren</button></div>
-      <div class="link"><span class="wer">Gast-Overlay (1920×1080)</span><code id="ovg"></code><button type="button" class="knopf klein" data-kopie="ovg">Kopieren</button></div>
-      <p class="hinw">Den Gast-Overlay-Link können Gäste direkt als Browser-Quelle (1920×1080) in ihr OBS packen (auch per 1-Klick-Button direkt auf der Beitrittsseite). Optional <code>&amp;ich=1..5</code> (eigenen Ton stumm) oder <code>&amp;ton=0</code> (alle Kamera-Stimmen stumm).</p>
+      <div id="gast-liste"></div>
+      <p class="hinw">Den passenden Gast-Overlay-Link packt jeder Gast direkt als <b>Browser-Quelle (1920×1080)</b> in sein OBS – sein eigenes Mikro ist über <code>&amp;ich=…</code> automatisch stumm (kein Doppelton). Optional <code>&amp;ton=0</code> anhängen, falls der Gast den Ton schon über die Kamera-Seite abgreift.</p>
     </section>
   </div>
   <footer class="fuss">Diese Seite speichert den Schlüssel nur in diesem Browser (für dich), nicht im Internet.</footer>
@@ -69,16 +69,19 @@
   try{kEl.value=localStorage.getItem('wlvj_admin_k')||''}catch(e){}
   function zeile(wer,url,id){return '<div class="link"><span class="wer">'+wer+'</span><code id="'+id+'">'+url.replace(/&/g,'&amp;')+'</code><button type="button" class="knopf klein" data-kopie="'+id+'">Kopieren</button></div>'}
   function bau(){
-    var k=kEl.value.trim(),n=Math.max(2,Math.min(5,parseInt(nEl.value,10)||5)),fest=$('fest').checked;
-    if(!W.schluesselOk(k)){$('fehler-k').textContent=k?'Nur Buchstaben, Zahlen, - und _ und 6 bis 40 Zeichen.':'';$('liste').innerHTML='<p class="hinw">Erst einen gültigen Schlüssel eingeben.</p>';$('ov').textContent='';$('ov2').textContent='';$('ovg').textContent='';return}
+    var k=kEl.value.trim(),n=Math.max(2,Math.min(5,parseInt(nEl.value,10)||3)),fest=$('fest').checked;
+    if(!W.schluesselOk(k)){$('fehler-k').textContent=k?'Nur Buchstaben, Zahlen, - und _ und 6 bis 40 Zeichen.':'';$('liste').innerHTML='<p class="hinw">Erst einen gültigen Schlüssel eingeben.</p>';$('ov').textContent='';$('ov2').textContent='';$('gast-liste').innerHTML='';return}
     $('fehler-k').textContent='';try{localStorage.setItem('wlvj_admin_k',k)}catch(e){}
-    var h='';for(var i=1;i<=n;i++)h+=zeile('Spieler '+i,basis+'?k='+encodeURIComponent(k)+'&platz='+i+(fest?'&fest=1':''),'l'+i);
-    h+=zeile('Du (Host) – vorher in OBS „Virtuelle Kamera starten“',basis+'?k='+encodeURIComponent(k)+'&platz=host','lh');
-    h+=zeile('Showbild (nur falls Host ohne Bild)',basis+'?k='+encodeURIComponent(k)+'&platz=show','ls');
+    var spParam=n!==5?'&spieler='+n:'';
+    var h='';for(var i=1;i<=n;i++)h+=zeile('Spieler '+i,basis+'?k='+encodeURIComponent(k)+'&platz='+i+spParam+(fest?'&fest=1':''),'l'+i);
+    h+=zeile('Du (Host) – vorher in OBS „Virtuelle Kamera starten“',basis+'?k='+encodeURIComponent(k)+'&platz=host'+spParam,'lh');
+    h+=zeile('Showbild (nur falls Host ohne Bild)',basis+'?k='+encodeURIComponent(k)+'&platz=show'+spParam,'ls');
     $('liste').innerHTML=h;
     $('ov').textContent='spieler='+n+'&raum='+k;
     $('ov2').textContent='spieler='+n+'&raum='+k+'&latenz=1&uhr=1';
-    $('ovg').textContent=basis+'overlay.html?k='+encodeURIComponent(k)+'&gast=1&hostquelle=vdo'+(n!==5?'&spieler='+n:'');
+    var gh='';
+    for(var j=1;j<=n;j++)gh+=zeile('Gast-OBS Spieler '+j,basis+'overlay.html?k='+encodeURIComponent(k)+'&gast=1&hostquelle=vdo'+spParam+'&ich='+j,'ovg'+j);
+    $('gast-liste').innerHTML=gh;
   }
   kEl.addEventListener('input',bau);nEl.addEventListener('input',bau);$('fest').addEventListener('change',bau);
   $('zufall').addEventListener('click',function(){kEl.value=W.zufallsSchluessel();bau()});
