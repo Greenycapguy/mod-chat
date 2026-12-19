@@ -1413,7 +1413,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     buffer: Math.max(0, Math.min(4000, parseInt(Q.get('wlvbuffer') || '0', 10) || 0)),
     ton: Q.get('wlvton') !== '0' && Q.get('ton') !== '0',
     autoname: Q.get('autoname') !== '0',
-    zeitlupe: GAST ? Q.get('zeitlupe') === '1' : Q.get('zeitlupe') !== '0',
+    zeitlupe: Q.get('zeitlupe') !== '0',
     buehne: Q.get('buehne') !== '0',
     automute: GAST ? false : Q.get('automute') !== '0',
     basisBreite: Math.max(320, Math.min(1920, parseInt(Q.get('wlvbreite') || (GAST ? '854' : '1280'), 10) || (GAST ? 854 : 1280))) // interne iframe-Breite; wird per CSS skaliert
@@ -1705,8 +1705,8 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
   }
   function befehlModul(d, vonSync) {
     var b = String(d.wlv).toLowerCase(), sp = d.spieler != null ? parseInt(d.spieler, 10) : null;
-    if (b === 'lacher') zeitlupeStart(sp, d.nr != null ? parseInt(d.nr, 10) : null);
-    else if (b === 'lacher_stop') zeitlupeStop();
+    if (b === 'lacher') { var nr = d.nr != null ? parseInt(d.nr, 10) : null; zeitlupeStart(sp, nr); if (!vonSync) syncSendeCmd({ wlv: 'lacher', spieler: sp, nr: nr }); }
+    else if (b === 'lacher_stop') { zeitlupeStop(); if (!vonSync) syncSendeCmd({ wlv: 'lacher_stop' }); }
     else if (b === 'buehne') { buehne(sp); if (!vonSync) syncSendeCmd({ wlv: 'buehne', spieler: sp }); }
     else if (b === 'buehne_aus') { buehneAus(); if (!vonSync) syncSendeCmd({ wlv: 'buehne_aus' }); }
     else if (b === 'talk') { TALK = !TALK; autoPruefen(true); if (!vonSync) syncSendeCmd({ wlv: TALK ? 'talk_an' : 'talk_aus' }); }
@@ -1866,7 +1866,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     if (typeof seq === 'number') syncLastSeq = seq;
     syncHat = true;
     var b = String(c.wlv || '').toLowerCase();
-    if (b === 'buehne' || b === 'buehne_aus' || b === 'talk' || b === 'talk_an' || b === 'talk_aus') befehlModul(c, true);
+    if (b === 'lacher' || b === 'lacher_stop' || b === 'buehne' || b === 'buehne_aus' || b === 'talk' || b === 'talk_an' || b === 'talk_aus') befehlModul(c, true);
     else if (window.WLV && window.WLV._sync) window.WLV._sync.applyCmd(c);
   }
   function syncAnwendeSnap(snap, sid, seq) {
