@@ -1404,6 +1404,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     gast: GAST,
     ich: ICH,
     sync: Q.get('sync') !== '0',
+    syncVdo: Q.get('syncvdo') !== '0',
     latenz: Q.get('latenz') === '1',
     uhr: Q.get('uhr') === '1',
     hostquelle: Q.get('hostquelle') ? (Q.get('hostquelle').toLowerCase() === 'vdo' ? 'vdo' : 'obs') : (GAST ? 'vdo' : 'obs'),
@@ -1714,19 +1715,138 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     else if (b === 'runde' || b === 'start' || b === 'r2' || b === 'r4' || b === 'r4video' || b === 'reset') { TALK = false; setTimeout(function () { autoPruefen(true); }, 50); }
   }
 
-  /* ---------- Upload-freier Live-Sync (Host -> Gaeste ueber reinen VDO.Ninja-Datenkanal) ---------- */
-  var syncFrame = null, syncSeq = 0, syncLastSeq = 0, syncLastSig = '', syncHat = false, syncVerbunden = false;
-  function syncPost(msg) { try { if (syncFrame && syncFrame.contentWindow) syncFrame.contentWindow.postMessage(msg, VDO_ORIGIN); } catch (e) {} }
-  function syncSendeCmd(cmd) {
-    if (CFG.gast || !CFG.sync || !syncFrame) return;
-    syncSeq++;
-    syncPost({ sendData: { wlv_cmd: cmd, seq: syncSeq }, type: 'pcs' });
+  /* ---------- Upload-freier Live-Sync: Primaer WSS-MQTT (OBS-/Firewall-sicher, Retained Snapshot), Backup VDO.Ninja ---------- */
+  var mqttPrefix = 'wlv/sync/' + fnv('wlv|mqtt|' + KEY) + fnv(KEY + '|wss|gcg');
+  var mqttCmdTopic = mqttPrefix + '/cmd';
+  var mqttSnapTopic = mqttPrefix + '/snap';
+  var mqttReqTopic = mqttPrefix + '/req';
+  var mqttBrokers = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  var syncSid = Math.random().toString(36).slice(2, 8);
+  var syncFrame = null, mqttWs = null, mqttBrokerIdx = 0, mqttPingTmr = null, mqttReconnTmr = null, mqttPostSnapTmr = null;
+  var syncSeq = 0, syncLastSeq = 0, syncLastSid = '', syncLastSig = '';
+  var syncHat = false, syncVerbunden = false, wssVerbunden = false;
+
+  /* Mini-MQTT 3.1.1 Encoder/Decoder ueber WebSocket (0 externe Abhaengigkeiten, funktioniert von file:// und https://) */
+  function mqttUtf8(s) { return new TextEncoder().encode(String(s)); }
+  function mqttStr(s) { var b = mqttUtf8(s), o = new Uint8Array(2 + b.length); o[0] = (b.length >> 8) & 255; o[1] = b.length & 255; o.set(b, 2); return o; }
+  function mqttRemLen(n) { var a = []; do { var d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; a.push(d); } while (n > 0); return new Uint8Array(a); }
+  function mqttConcat(parts) { var tot = 0, i; for (i = 0; i < parts.length; i++) tot += parts[i].length; var out = new Uint8Array(tot), pos = 0; for (i = 0; i < parts.length; i++) { out.set(parts[i], pos); pos += parts[i].length; } return out; }
+  function mqttPkt(hdr, body) { return mqttConcat([new Uint8Array([hdr]), mqttRemLen(body.length), body]); }
+  function mqttConnectPkt(cid) { return mqttPkt(0x10, mqttConcat([mqttStr('MQTT'), new Uint8Array([4, 2, 0, 30]), mqttStr(cid)])); }
+  function mqttSubscribePkt(pid, topics) {
+    var parts = [new Uint8Array([(pid >> 8) & 255, pid & 255])];
+    for (var i = 0; i < topics.length; i++) parts.push(mqttStr(topics[i]), new Uint8Array([0]));
+    return mqttPkt(0x82, mqttConcat(parts));
   }
+  function mqttPublishPkt(topic, text, retain) {
+    return mqttPkt(0x30 | (retain ? 1 : 0), mqttConcat([mqttStr(topic), mqttUtf8(text)]));
+  }
+  function mqttDecode(u8, onMsg) {
+    var pos = 0, dec = new TextDecoder();
+    while (pos < u8.length) {
+      var hdr = u8[pos++], type = hdr >> 4, mul = 1, rem = 0, b;
+      do { if (pos >= u8.length) return; b = u8[pos++]; rem += (b & 127) * mul; mul *= 128; } while (b & 128);
+      if (pos + rem > u8.length) return;
+      var end = pos + rem;
+      if (type === 3) { // PUBLISH
+        var tlen = (u8[pos] << 8) | u8[pos + 1]; pos += 2;
+        var topic = dec.decode(u8.subarray(pos, pos + tlen)); pos += tlen;
+        if ((hdr & 6) !== 0) pos += 2; // QoS > 0 packet id
+        var msg = dec.decode(u8.subarray(pos, end));
+        onMsg(topic, msg, !!(hdr & 1));
+      }
+      pos = end;
+    }
+  }
+
+  function mqttSendRaw(bytes) {
+    if (mqttWs && mqttWs.readyState === 1) { try { mqttWs.send(bytes); return true; } catch (e) {} }
+    return false;
+  }
+  function mqttPub(topic, obj, retain) {
+    if (!CFG.sync) return;
+    mqttSendRaw(mqttPublishPkt(topic, JSON.stringify(obj), !!retain));
+  }
+  function mqttVerbinden() {
+    if (!CFG.sync) return;
+    clearTimeout(mqttReconnTmr); clearInterval(mqttPingTmr);
+    var url = mqttBrokers[mqttBrokerIdx % mqttBrokers.length];
+    var ws;
+    try { ws = new WebSocket(url, 'mqtt'); } catch (e) { mqttBrokerIdx++; mqttReconnTmr = setTimeout(mqttVerbinden, 2500); return; }
+    ws.binaryType = 'arraybuffer';
+    mqttWs = ws;
+    var opened = false;
+    var cid = 'wlv_' + (CFG.gast ? 'g_' : 'h_') + syncSid + '_' + Math.floor(Math.random() * 9999);
+    ws.onopen = function () {
+      opened = true; wssVerbunden = true;
+      mqttSendRaw(mqttConnectPkt(cid));
+      if (CFG.gast) {
+        setTimeout(function () {
+          mqttSendRaw(mqttSubscribePkt(1, [mqttCmdTopic, mqttSnapTopic]));
+          setTimeout(function () { mqttPub(mqttReqTopic, { req: 1 }, false); }, 180);
+          setTimeout(function () { if (!syncHat) mqttPub(mqttReqTopic, { req: 1 }, false); }, 1500);
+        }, 80);
+      } else {
+        setTimeout(function () {
+          mqttSendRaw(mqttSubscribePkt(1, [mqttReqTopic]));
+          var snap = syncSnapshot();
+          if (snap) mqttPub(mqttSnapTopic, { snap: snap, sid: syncSid, seq: syncSeq, ts: Date.now() }, true);
+        }, 120);
+      }
+      mqttPingTmr = setInterval(function () { mqttSendRaw(new Uint8Array([0xC0, 0x00])); }, 20000);
+    };
+    ws.onmessage = function (ev) {
+      var u8 = new Uint8Array(ev.data);
+      mqttDecode(u8, function (topic, text, retained) {
+        if (!CFG.gast) {
+          if (topic === mqttReqTopic) {
+            var snap = syncSnapshot();
+            if (snap) mqttPub(mqttSnapTopic, { snap: snap, sid: syncSid, seq: syncSeq, ts: Date.now() }, false);
+          }
+          return;
+        }
+        var data; try { data = JSON.parse(text); } catch (e) { return; }
+        if (!data || typeof data !== 'object') return;
+        if (topic === mqttCmdTopic && data.wlv_cmd) {
+          syncAnwendeCmd(data.wlv_cmd, data.sid || '', data.seq);
+        } else if (topic === mqttSnapTopic && data.snap) {
+          syncAnwendeSnap(data.snap, data.sid || data.snap.sid || '', typeof data.seq === 'number' ? data.seq : (data.snap.seq || 0));
+        }
+      });
+    };
+    ws.onclose = function () {
+      wssVerbunden = false; clearInterval(mqttPingTmr);
+      if (!opened) mqttBrokerIdx++;
+      mqttReconnTmr = setTimeout(mqttVerbinden, opened ? 2000 : 1200);
+    };
+    ws.onerror = function () { try { ws.close(); } catch (e) {} };
+  }
+
+  function syncPost(msg) { try { if (syncFrame && syncFrame.contentWindow) syncFrame.contentWindow.postMessage(msg, VDO_ORIGIN); } catch (e) {} }
   function syncSnapshot() {
     var st = window.WLV && window.WLV._sync ? window.WLV._sync.get() : null;
     if (!st) return null;
-    st.wlv_snap = 1; st.v = 1; st.seq = syncSeq; st.bu = BU === null ? null : BU + 1; st.talk = !!TALK;
+    st.wlv_snap = 1; st.v = 1; st.sid = syncSid; st.seq = syncSeq; st.bu = BU === null ? null : BU + 1; st.talk = !!TALK;
     return st;
+  }
+  function syncSendeCmd(cmd) {
+    if (CFG.gast || !CFG.sync) return;
+    syncSeq++;
+    var snap = syncSnapshot();
+    var ts = Date.now();
+    // 1. Primaer: WSS-MQTT (live Befehl + Retained Snapshot fuer Late-Joiner)
+    mqttPub(mqttCmdTopic, { wlv_cmd: cmd, sid: syncSid, seq: syncSeq, ts: ts }, false);
+    if (snap) mqttPub(mqttSnapTopic, { snap: snap, sid: syncSid, seq: syncSeq, ts: ts }, true);
+    var b = String((cmd && cmd.wlv) || '').toLowerCase();
+    if (b === 'leben' || b === 'out') {
+      clearTimeout(mqttPostSnapTmr);
+      mqttPostSnapTmr = setTimeout(function () {
+        var s2 = syncSnapshot();
+        if (s2) mqttPub(mqttSnapTopic, { snap: s2, sid: syncSid, seq: syncSeq, ts: Date.now() }, true);
+      }, 2400);
+    }
+    // 2. Sekundaer: VDO.Ninja-Datenkanal als Backup
+    if (syncFrame) syncPost({ sendData: { wlv_cmd: cmd, sid: syncSid, seq: syncSeq, ts: ts }, type: 'pcs' });
   }
   function syncSendeSnap(uuid) {
     if (CFG.gast || !CFG.sync || !syncFrame) return;
@@ -1739,7 +1859,32 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     var r2Key = snap.r2 ? { i: snap.r2.i } : null;
     return JSON.stringify({ r: snap.runde, pt: snap.pt, s: snap.s, f: snap.f, r2: r2Key, r3: snap.r3, sd: snap.sd, bu: snap.bu, talk: snap.talk });
   }
+  function syncAnwendeCmd(c, sid, seq) {
+    if (!c || !c.wlv) return;
+    if (sid && sid !== syncLastSid) { syncLastSid = sid; syncLastSeq = 0; }
+    if (typeof seq === 'number' && seq <= syncLastSeq) return;
+    if (typeof seq === 'number') syncLastSeq = seq;
+    syncHat = true;
+    var b = String(c.wlv || '').toLowerCase();
+    if (b === 'buehne' || b === 'buehne_aus' || b === 'talk' || b === 'talk_an' || b === 'talk_aus') befehlModul(c, true);
+    else if (window.WLV && window.WLV._sync) window.WLV._sync.applyCmd(c);
+  }
+  function syncAnwendeSnap(snap, sid, seq) {
+    if (!snap || typeof snap !== 'object') return;
+    if (sid && sid !== syncLastSid) { syncLastSid = sid; syncLastSeq = 0; }
+    var sig = syncSig(snap);
+    if (!syncHat || sig !== syncLastSig) {
+      syncLastSig = sig; syncHat = true;
+      if (typeof seq === 'number' && seq > syncLastSeq) syncLastSeq = seq;
+      if (window.WLV && window.WLV._sync) window.WLV._sync.applySnap(snap);
+      if (snap.bu != null) { BU = snap.bu - 1; teilPlatz(snap.bu); } else { BU = null; }
+      TALK = !!snap.talk;
+    }
+  }
   function syncInit() {
+    if (!CFG.gast && window.WLV && window.WLV._sync) window.WLV._sync.onCmd = syncSendeCmd;
+    mqttVerbinden();
+    if (!CFG.syncVdo) return;
     var e = encodeURIComponent, base = CFG.vdo + (CFG.vdo.indexOf('?') >= 0 ? '&' : '?');
     var f = document.createElement('iframe');
     f.id = 'wlvj-sync-frame';
@@ -1752,7 +1897,6 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
       setInterval(function () { if (!syncHat) syncPost({ sendData: { wlv_sync_req: 1 }, type: 'rpcs' }); }, 2500);
     } else {
       f.src = base + ['push=' + e(IDS.syncStrom), 'room=' + e(IDS.syncRaum), 'password=' + e(KEY), 'vd=0', 'ad=0', 'novideo', 'noaudio', 'autostart', 'cleanoutput', 'noap', 'view=wlvniemand'].join('&');
-      if (window.WLV && window.WLV._sync) window.WLV._sync.onCmd = syncSendeCmd;
       setInterval(function () { syncSendeSnap(); }, 3000);
     }
     document.body.appendChild(f);
@@ -1778,25 +1922,8 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
     } else if (d.action === 'end-view-connection' || d.action === 'hungup') { syncVerbunden = false; }
     var rec = d.dataReceived;
     if (!rec || typeof rec !== 'object') return;
-    if (rec.wlv_cmd) {
-      if (typeof rec.seq === 'number' && rec.seq <= syncLastSeq) return;
-      if (typeof rec.seq === 'number') syncLastSeq = rec.seq;
-      syncHat = true;
-      var c = rec.wlv_cmd, b = String(c.wlv || '').toLowerCase();
-      if (b === 'buehne' || b === 'buehne_aus' || b === 'talk' || b === 'talk_an' || b === 'talk_aus') befehlModul(c, true);
-      else if (window.WLV && window.WLV._sync) window.WLV._sync.applyCmd(c);
-      return;
-    }
-    if (rec.wlv_snap) {
-      var sig = syncSig(rec);
-      if (!syncHat || sig !== syncLastSig) {
-        syncLastSig = sig; syncHat = true;
-        if (typeof rec.seq === 'number' && rec.seq > syncLastSeq) syncLastSeq = rec.seq;
-        if (window.WLV && window.WLV._sync) window.WLV._sync.applySnap(rec);
-        if (rec.bu != null) { BU = rec.bu - 1; teilPlatz(rec.bu); } else { BU = null; }
-        TALK = !!rec.talk;
-      }
-    }
+    if (rec.wlv_cmd) { syncAnwendeCmd(rec.wlv_cmd, rec.sid || '', rec.seq); return; }
+    if (rec.wlv_snap) { syncAnwendeSnap(rec, rec.sid || '', rec.seq); }
   }
 
   /* ---------- Automatischer OUT-/Talkrunden-Modus ----------
@@ -1921,7 +2048,7 @@ var dm=Q.get('demo');if(dm&&Q.get('capture')!=='1'){document.fonts.ready.then(fu
       talk: function (an) { TALK = an == null ? !TALK : !!an; autoPruefen(true); return TALK; },
       lacherListe: function () { return ZL ? ZL.liste().map(function (c) { return { id: c.meta.id, platz: c.meta.platz, nr: c.meta.nr, name: c.meta.name, zeit: c.meta.zeit, fertig: !!c.blob, bytes: c.blob ? c.blob.size : 0 }; }) : []; },
       lautstaerke: function (platz, v) { P.forEach(function (p) { if (p.platz === String(platz)) post(p, { volume: Math.max(0, Math.min(1, +v || 0)) }); }); },
-      syncStatus: function () { return { an: CFG.sync, rolle: CFG.gast ? 'gast' : 'host', verbunden: syncVerbunden, hatSync: syncHat, seq: CFG.gast ? syncLastSeq : syncSeq, syncRaum: IDS.syncRaum, syncStrom: IDS.syncStrom }; },
+      syncStatus: function () { return { an: CFG.sync, rolle: CFG.gast ? 'gast' : 'host', wss: wssVerbunden, vdo: syncVerbunden, verbunden: wssVerbunden || syncVerbunden, hatSync: syncHat, seq: CFG.gast ? syncLastSeq : syncSeq, topic: mqttPrefix, syncRaum: IDS.syncRaum, syncStrom: IDS.syncStrom }; },
       _test: { viewUrl: viewUrl, plaetze: P, nachricht: nachricht, platzVon: platzVon, wlvjIds: wlvjIds }
     };
   }
